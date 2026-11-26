@@ -12,6 +12,7 @@ import { outlookImportRoutes } from './routes/outlookImport.ts';
 import { invoiceRoutes } from './routes/invoices.ts';
 import { reportRoutes } from './routes/reports.ts';
 import { timesheetRoutes } from './routes/timesheets.ts';
+import { vendorRoutes } from './routes/vendors.ts';
 
 export function createApp() {
   const app = express();
@@ -41,6 +42,7 @@ export function createApp() {
   api.use(timesheetRoutes);
   api.use(invoiceRoutes);
   api.use(reportRoutes);
+  api.use(vendorRoutes);
   for (const def of resourceDefs) api.use(def.path, crudRouter(def));
 
   api.use((req) => {

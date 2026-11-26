@@ -33,6 +33,7 @@ export const AREAS: readonly AreaDef[] = [
   { key: 'contacts', label: 'Contacts', actions: CRUD, note: 'Create includes importing contacts' },
   { key: 'invoices', label: 'Invoices', actions: CRUD, note: 'Update includes sending, voiding and recording payments' },
   { key: 'accounting', label: 'Accounting', actions: CRUD, note: 'Includes the P&L, receivables and contractor reports' },
+  { key: 'vendors', label: 'Vendors', actions: CRUD, note: 'Seeing the full tax ID and bank details needs Update' },
   { key: 'reports', label: 'Reports', actions: ['read'] },
   { key: 'employees', label: 'Employees', actions: CRUD },
   { key: 'setup', label: 'Setup', actions: CRUD, note: 'Projects, tasks and rates, people who log time, vehicles, mileage rates' },
@@ -107,6 +108,9 @@ const RULES: RuleRow[] = [
   [['DELETE'], /^\/invoices\/[^/]+\/payments\/[^/]+$/, { areas: ['invoices'], action: 'update' }],
   [ANY, under('invoices', 'invoice-payments'), { areas: ['invoices'] }],
   [ANY, under('ledger'), { areas: ['accounting'] }],
+  // Full tax ID and bank details: only for those who may change the vendor.
+  [READ, /^\/vendors\/[^/]+\/sensitive$/, { areas: ['vendors'], action: 'update' }],
+  [ANY, under('vendors'), { areas: ['vendors'] }],
 
   // Reports belong to the screen that shows them.
   [READ, under('reports/budgets'), { areas: ['budgets'] }],
@@ -180,7 +184,7 @@ export const DEFAULT_ROLES: DefaultRole[] = [
     description: 'Runs projects and clients, approves time',
     grants: {
       timesheets: 'crud', approvals: 'ru', budgets: 'r', mileage: 'crud', pipeline: 'crud', accounts: 'crud',
-      contacts: 'crud', invoices: 'r', reports: 'r', employees: 'r', setup: 'r',
+      contacts: 'crud', invoices: 'r', vendors: 'r', reports: 'r', employees: 'r', setup: 'r',
     },
   },
   {
@@ -188,7 +192,7 @@ export const DEFAULT_ROLES: DefaultRole[] = [
     description: 'Invoices, payments and the books',
     grants: {
       timesheets: 'r', approvals: 'r', budgets: 'r', mileage: 'r', accounts: 'r', contacts: 'r',
-      invoices: 'crud', accounting: 'crud', reports: 'r',
+      invoices: 'crud', accounting: 'crud', vendors: 'crud', reports: 'r',
     },
   },
   {

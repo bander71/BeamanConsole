@@ -264,3 +264,81 @@ export interface Employee {
   phone: string
   active: boolean
 }
+
+// ---- vendors ----
+
+export const VENDOR_TYPES = [
+  'Supplier', 'Contractor', 'Service provider', 'Professional services',
+  'Software & subscriptions', 'Utility', 'Government / tax agency', 'Other',
+] as const
+export type VendorType = (typeof VENDOR_TYPES)[number]
+export const VENDOR_STATUSES = ['Active', 'Inactive', 'On hold'] as const
+export type VendorStatus = (typeof VENDOR_STATUSES)[number]
+export const TAX_FORMS = ['', 'W-9', 'W-8BEN', 'W-8BEN-E', 'W-8 (other)'] as const
+export const PAYMENT_TERMS = ['Due on receipt', 'Net 10', 'Net 15', 'Net 30', 'Net 45', 'Net 60', 'Net 90'] as const
+export const VENDOR_PAYMENT_METHODS = ['', 'ACH', 'Check', 'Card', 'Wire'] as const
+
+export interface Vendor {
+  id: string
+  vendorNumber: number
+  legalName: string
+  displayName: string
+  type: VendorType
+  status: VendorStatus
+  contactName: string
+  email: string
+  phone: string
+  website: string
+  mailStreet: string
+  mailCity: string
+  mailState: string
+  mailPostalCode: string
+  mailCountry: string
+  remitSameAsMailing: boolean
+  remitStreet: string
+  remitCity: string
+  remitState: string
+  remitPostalCode: string
+  remitCountry: string
+  /** Last 4 characters only; the full tax ID comes from /vendors/:id/sensitive. */
+  taxIdLast4: string
+  hasTaxId: boolean
+  is1099: boolean
+  taxForm: (typeof TAX_FORMS)[number]
+  taxFormReceived: string | null
+  paymentTerms: (typeof PAYMENT_TERMS)[number]
+  paymentMethod: (typeof VENDOR_PAYMENT_METHODS)[number]
+  currency: string
+  hasBankDetails: boolean
+  /** e.g. "First Bank ••6789" */
+  bankSummary: string
+  notes: string
+  createdAt: string
+  createdBy: string | null
+  createdByName: string | null
+  createdByEmail: string | null
+  updatedAt: string
+  updatedBy: string | null
+  updatedByName: string | null
+  updatedByEmail: string | null
+}
+
+export interface BankDetails {
+  bankName: string
+  accountHolder: string
+  accountType: 'Checking' | 'Savings' | ''
+  routingNumber: string
+  accountNumber: string
+  swiftBic: string
+  iban: string
+}
+
+export interface VendorSensitive {
+  taxId: string | null
+  bank: BankDetails | null
+}
+
+type VendorReadOnly = 'id' | 'vendorNumber' | 'taxIdLast4' | 'hasTaxId' | 'hasBankDetails' | 'bankSummary'
+  | 'createdAt' | 'createdBy' | 'createdByName' | 'createdByEmail' | 'updatedAt' | 'updatedBy' | 'updatedByName' | 'updatedByEmail'
+/** taxId / bank: leave out to keep what's saved, null to remove. */
+export type VendorInput = Partial<Omit<Vendor, VendorReadOnly>> & { taxId?: string | null; bank?: BankDetails | null }

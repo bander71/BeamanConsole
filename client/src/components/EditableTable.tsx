@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import type { Draft } from './editable.ts'
 import { useToast } from './toast-context.ts'
 
@@ -32,13 +32,37 @@ interface Props<T> {
   /** Saves the row. Throw an Error with a short message to show it and keep the row open. */
   onSave: (draft: Draft, row: T | null) => Promise<void>
   minWidth?: number
+  /** Text the search box matches for a row. Defaults to each column's value (a select's option label). */
+  searchText?: (row: T) => string
 }
 
-export function EditableTable<T>({ title, description, addLabel, columns, rows, rowId, newRow, onSave, minWidth = 640 }: Props<T>) {
+const ACTIVE_FILTERS = [['', 'Active and inactive'], ['active', 'Active only'], ['inactive', 'Inactive only']] as const
+
+export function EditableTable<T>({ title, description, addLabel, columns, rows, rowId, newRow, onSave, minWidth = 640, searchText }: Props<T>) {
   const toast = useToast()
   const [editing, setEditing] = useState<string | null>(null) // a row id, or '__new'
   const [draft, setDraft] = useState<Draft>({})
   const [saving, setSaving] = useState(false)
+  const [q, setQ] = useState('')
+  const [activeFilter, setActiveFilter] = useState<'' | 'active' | 'inactive'>('')
+
+  // A table with an Active column also gets an Active / Inactive filter.
+  const activeCol = columns.find((c) => c.key === 'active' && c.edit === 'checkbox')
+  const shown = useMemo(() => {
+    const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean)
+    const hayOf = searchText ?? ((row: T) => columns.map((c) => {
+      const v = c.value(row)
+      if (typeof v === 'boolean') return ''
+      return c.edit === 'select' ? (c.options?.find((o) => o.value === v)?.label ?? v) : v
+    }).join(' '))
+    return rows.filter((row) => {
+      if (activeCol && activeFilter && !!activeCol.value(row) !== (activeFilter === 'active')) return false
+      if (!words.length) return true
+      const hay = hayOf(row).toLowerCase()
+      return words.every((w) => hay.includes(w))
+    })
+  }, [rows, columns, q, activeFilter, activeCol, searchText])
+  const filtered = shown.length !== rows.length
 
   const start = (row: T | null) => {
     setEditing(row ? rowId(row) : '__new')
@@ -105,6 +129,17 @@ export function EditableTable<T>({ title, description, addLabel, columns, rows, 
         <span className="spacer" />
         <button className="btn sm" onClick={() => start(null)} disabled={editing === '__new'}>{addLabel}</button>
       </div>
+      <div className="panel-h tfilter">
+        <input className="field" type="search" placeholder={`Filter ${title.toLowerCase()}…`} value={q}
+          onChange={(e) => setQ(e.target.value)} aria-label={`Filter ${title.toLowerCase()}`} style={{ flex: 1, minWidth: 180, maxWidth: 360 }} />
+        {activeCol && (
+          <select value={activeFilter} onChange={(e) => setActiveFilter(e.target.value as typeof activeFilter)} aria-label={`${title}: active or inactive`}>
+            {ACTIVE_FILTERS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+          </select>
+        )}
+        <span className="note">{filtered ? `${shown.length} of ${rows.length}` : `${rows.length} ${rows.length === 1 ? 'row' : 'rows'}`}</span>
+        {filtered && <button className="btn quiet sm" onClick={() => { setQ(''); setActiveFilter('') }}>Clear filter</button>}
+      </div>
       <div className="scroll">
         <table style={{ minWidth }}>
           <thead>
@@ -115,7 +150,7 @@ export function EditableTable<T>({ title, description, addLabel, columns, rows, 
           </thead>
           <tbody>
             {editing === '__new' && <tr>{columns.map((c) => editor(c, true, null))}{actions(null)}</tr>}
-            {rows.length ? rows.map((row) => {
+            {shown.length ? shown.map((row) => {
               const id = rowId(row)
               return editing === id ? (
                 <tr key={id}>{columns.map((c) => editor(c, false, row))}{actions(row)}</tr>
@@ -125,7 +160,7 @@ export function EditableTable<T>({ title, description, addLabel, columns, rows, 
                   <td className="n"><button className="btn quiet sm" onClick={() => start(row)}>Edit</button></td>
                 </tr>
               )
-            }) : editing !== '__new' && <tr><td colSpan={columns.length + 1} className="empty">None yet.</td></tr>}
+            }) : editing !== '__new' && <tr><td colSpan={columns.length + 1} className="empty">{rows.length ? 'Nothing matches the filter.' : 'None yet.'}</td></tr>}
           </tbody>
         </table>
       </div>

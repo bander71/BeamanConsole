@@ -45,7 +45,7 @@ powershell -ExecutionPolicy Bypass -File scripts\setup-local.ps1
 
 It gives the app its own database, using the PostgreSQL programs already installed but without needing the `postgres` password:
 
-- The data lives in `%USERPROFILE%\BeamanConsoleData\pgdata`, on port 5433, reachable only from this computer. Backups made before imports go in `%USERPROFILE%\BeamanConsoleData\backups`, and past invoices' original PDFs in `%USERPROFILE%\BeamanConsoleData\invoice-files`.
+- The data lives in `%USERPROFILE%\BeamanConsoleData\pgdata`, on port 5433, reachable only from this computer. Backups made before imports go in `%USERPROFILE%\BeamanConsoleData\backups`, and past invoices' original PDFs in `%USERPROFILE%\BeamanConsoleData\invoice-files`. The key that encrypts vendor tax IDs and bank details is made on first use at `%USERPROFILE%\BeamanConsoleData\secrets\data.key`; back it up somewhere safe and separate from the database, because without it those details can't be read (on a server, set `BEAMAN_DATA_KEY` instead).
   - It's outside OneDrive, so syncing can't damage it.
   - It's outside AppData on purpose: apps like Claude Desktop can give programs they start a private copy of AppData, which would hide the database from the launcher you double-click.
 - It makes up a password for the app's database user and saves it in `server/.env`, which git ignores.

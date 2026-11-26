@@ -56,7 +56,8 @@ export function SetupView() {
     { key: 'name', label: 'Task', edit: 'text', view: (t) => t.name, value: (t) => t.name },
     {
       key: 'client', label: 'Client', edit: 'readonly',
-      view: (t) => accountById.get(projectById.get(t.projectId)?.accountId ?? '')?.name ?? '—', value: () => '',
+      view: (t) => accountById.get(projectById.get(t.projectId)?.accountId ?? '')?.name ?? '—',
+      value: (t) => accountById.get(projectById.get(t.projectId)?.accountId ?? '')?.name ?? '',
     },
     {
       key: 'projectId', label: 'Project', edit: 'select',
