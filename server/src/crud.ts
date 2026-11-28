@@ -14,7 +14,8 @@ import { ident, query, toSnake } from './db.ts';
 import { ownScope } from './auth/session.ts';
 import { HttpError, notFound } from './errors.ts';
 
-export type FilterType = 'text' | 'uuid' | 'bool' | 'int';
+/** `inList`: the value is one of those in a text[] column. */
+export type FilterType = 'text' | 'uuid' | 'bool' | 'int' | { inList: string };
 
 export interface ResourceDef {
   /** URL path under /api, e.g. "/accounts" */
@@ -111,7 +112,7 @@ export function crudRouter(def: ResourceDef): Router {
     for (const [name, type] of Object.entries(def.filters ?? {})) {
       if (req.query[name] === undefined) continue;
       const value = parseFilter(name, type, req.query[name]);
-      add((p) => `${ident(toSnake(name))} = ${p}`, value);
+      add((p) => (typeof type === 'object' ? `${p} = ANY(${ident(type.inList)})` : `${ident(toSnake(name))} = ${p}`), value);
     }
     if (q && def.search?.length) {
       add((p) => '(' + def.search!.map((expr) => `${expr} ILIKE ${p}`).join(' OR ') + ')', '%' + q.replace(/[\\%_]/g, '\\$&') + '%');

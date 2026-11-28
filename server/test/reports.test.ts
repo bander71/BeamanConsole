@@ -22,8 +22,8 @@ const NOV = 'from=2026-11-01&to=2026-11-30';
 let brad: any, carl: any, acme: any, beta: any, invA: any, invB: any;
 
 beforeEach(async () => {
-  acme = await create('/accounts', { name: 'Acme', type: 'Client' });
-  beta = await create('/accounts', { name: 'Beta', type: 'Client' });
+  acme = await create('/accounts', { name: 'Acme', types: ['Client'] });
+  beta = await create('/accounts', { name: 'Beta', types: ['Client'] });
   brad = await create('/resources', { name: 'Brad' });
   carl = await create('/resources', { name: 'Carl', contractor: true });
   const pAcme = await create('/projects', { code: 'ACME', name: 'Acme Build', accountId: acme.id });

@@ -12,7 +12,7 @@ const row = (o: Partial<HarvestRow>): HarvestRow => ({ date: '2026-03-02', clien
 let brad: any, erp: any, mce: any;
 
 beforeEach(async () => {
-  mce = await create('/accounts', { name: "McElroy's", type: 'Client' });
+  mce = await create('/accounts', { name: "McElroy's", types: ['Client'] });
   await create('/accounts', { name: 'Core Catalysts' });
   brad = await create('/resources', { name: 'Brad Anderson' });
   await create('/resources', { name: 'Richard Bennion', contractor: true });

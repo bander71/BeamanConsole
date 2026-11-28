@@ -14,7 +14,7 @@ let employee: string, viewer: string, manager: string, accounting: string;
 beforeEach(async () => {
   me = await create('/resources', { name: 'Erin Employee' });
   someoneElse = await create('/resources', { name: 'Other Person' });
-  const acct = await create('/accounts', { name: 'Acme', type: 'Client' });
+  const acct = await create('/accounts', { name: 'Acme', types: ['Client'] });
   const project = await create('/projects', { code: 'ACME', name: 'Acme Build', accountId: acct.id });
   task = await create('/tasks', { taskNumber: 501, projectId: project.id, resourceId: me.id, name: 'Build', billRate: 150 });
   await create('/tasks', { taskNumber: 601, projectId: project.id, resourceId: someoneElse.id, name: 'Build', billRate: 150 });
@@ -80,7 +80,7 @@ describe('signing in', () => {
   });
 
   test('changes sent from another website are refused', async () => {
-    const res = await apiAs(manager, 'POST', '/accounts', { name: 'Evil', type: 'Client' }, { origin: 'https://evil.example' });
+    const res = await apiAs(manager, 'POST', '/accounts', { name: 'Evil', types: ['Client'] }, { origin: 'https://evil.example' });
     assert.equal(res.status, 403);
     assert.equal((await apiAs(manager, 'GET', '/accounts', undefined, { origin: 'https://evil.example' })).status, 200, 'reads are fine');
   });
@@ -90,7 +90,7 @@ describe('create / read / update / delete rights', () => {
   test('a viewer can read but not change', async () => {
     assert.equal((await apiAs(viewer, 'GET', '/accounts')).status, 200);
     assert.equal((await apiAs(viewer, 'GET', '/ledger')).status, 200);
-    const res = await apiAs(viewer, 'POST', '/accounts', { name: 'New', type: 'Client' });
+    const res = await apiAs(viewer, 'POST', '/accounts', { name: 'New', types: ['Client'] });
     assert.equal(res.status, 403);
     assert.match(res.body.error.message, /Viewer.*can't create Accounts/);
     const [acct] = (await apiAs(viewer, 'GET', '/accounts')).body.data;
@@ -133,6 +133,75 @@ describe('create / read / update / delete rights', () => {
     assert.deepEqual(ruleFor('POST', '/invoices/abc/send'), { kind: 'area', areas: ['invoices'], action: 'update' });
     assert.deepEqual(ruleFor('DELETE', '/invoices/abc/payments/def'), { kind: 'area', areas: ['invoices'], action: 'update' });
     assert.deepEqual(ruleFor('POST', '/invoices'), { kind: 'area', areas: ['invoices'], action: 'create' });
+  });
+
+  // Express routes accept other capitals and a trailing slash, so the rules must too.
+  test('other spellings of an invoice action still need update', async () => {
+    const role = await api('POST', '/admin/roles', {
+      name: 'Invoice drafter',
+      permissions: { invoices: { read: true, create: true, delete: true } },
+    });
+    assert.equal(role.status, 201);
+    const { token } = await signInAs(role.body.data.id);
+    const id = '00000000-0000-4000-8000-000000000000';
+    const requests: [string, string][] = [
+      ...['send', 'unsend', 'void', 'payments'].flatMap((a): [string, string][] =>
+        [a, `${a}/`, a.toUpperCase(), `${a.toUpperCase()}/`].map((s) => ['POST', `/invoices/${id}/${s}`])),
+      ['POST', `/INVOICES/${id}/send`],
+      ['DELETE', `/invoices/${id}/payments/${id}/`],
+      ['DELETE', `/invoices/${id}/PAYMENTS/${id}`],
+      ['DELETE', `/Invoices/${id}/Payments/${id}/`],
+    ];
+    for (const [m, p] of requests) {
+      const res = await apiAs(token, m, p, {});
+      assert.equal(res.status, 403, `${m} ${p}`);
+      assert.match(res.body.error.message, /can't update Invoices/, `${m} ${p}`);
+      // The router does serve this spelling, so the 403 is all that stops it.
+      assert.doesNotMatch((await api(m, p, {})).body.error.message, /No endpoint/, `${m} ${p}`);
+    }
+  });
+
+  test('every specific rule matches the spellings the router accepts', () => {
+    const requests: [string, string][] = [
+      ['GET', '/health'],
+      ['GET', '/admin/users'],
+      ...['approve', 'return', 'reopen', 'submit', 'recall'].map((a): [string, string] => ['POST', `/timesheets/abc/${a}`]),
+      ['GET', '/resources/abc/timesheets/2026-11-02'],
+      ['PUT', '/resources/abc/timesheets/2026-11-02'],
+      ['POST', '/resources/abc/timesheets/2026-11-02/copy-previous'],
+      ['PUT', '/settings/invoicing'],
+      ['POST', '/opportunities/abc/convert'],
+      ['GET', '/accounts/abc/vendor/sensitive'],
+      ['PUT', '/accounts/abc/vendor'],
+      ['GET', '/vendor-details'],
+      ['POST', '/contacts/abc/merge'],
+      ['POST', '/invoices/abc/send'],
+      ['POST', '/invoices/abc/unsend'],
+      ['POST', '/invoices/abc/void'],
+      ['POST', '/invoices/abc/payments'],
+      ['DELETE', '/invoices/abc/payments/def'],
+      ...['budgets', 'pnl', 'pnl/monthly', 'receivables', 'contractors', 'accounts', 'contacts', 'invoicing', 'mileage', 'time']
+        .map((r): [string, string] => ['GET', `/reports/${r}`]),
+    ];
+    for (const [m, p] of requests) {
+      const rule = ruleFor(m, p);
+      assert.ok(rule, `${m} ${p}`);
+      for (const variant of [`${p}/`, p.toUpperCase(), `${p.toUpperCase()}/`]) {
+        assert.deepEqual(ruleFor(m, variant), rule, `${m} ${variant}`);
+      }
+    }
+  });
+
+  test('other spellings do not open approvals, reports or timesheets', async () => {
+    const saved = await apiAs(employee, 'PUT', `/resources/${me.id}/timesheets/${WEEK}`, { lines: [{ taskId: task.id, hours: [8, 0, 0, 0, 0, 0, 0] }] });
+    assert.equal((await apiAs(employee, 'POST', `/timesheets/${saved.body.data.id}/submit/`)).status, 200);
+    assert.equal((await apiAs(employee, 'POST', `/timesheets/${saved.body.data.id}/approve/`, {})).status, 403, 'no approving');
+    for (const p of ['/reports/PNL', '/reports/Receivables', '/reports/CONTRACTORS']) {
+      assert.equal((await apiAs(manager, 'GET', p)).status, 403, p);
+    }
+    const role = await api('POST', '/admin/roles', { name: 'No time', permissions: { contacts: { read: true } } });
+    const { token } = await signInAs(role.body.data.id);
+    assert.equal((await apiAs(token, 'GET', `/resources/${me.id}/TIMESHEETS/${WEEK}`)).status, 403);
   });
 
   test('endpoints without a rule are for admins only', async () => {
@@ -234,10 +303,10 @@ describe('users and roles', () => {
 
   test('a role change applies on the next request', async () => {
     const { user, token } = await signInAs('Viewer');
-    assert.equal((await apiAs(token, 'POST', '/accounts', { name: 'A', type: 'Client' })).status, 403);
+    assert.equal((await apiAs(token, 'POST', '/accounts', { name: 'A', types: ['Client'] })).status, 403);
     const managerRole = (await api('GET', '/admin/roles')).body.data.find((r: any) => r.name === 'Manager');
     await api('PATCH', `/admin/users/${user.id}`, { roleId: managerRole.id });
-    assert.equal((await apiAs(token, 'POST', '/accounts', { name: 'A', type: 'Client' })).status, 201);
+    assert.equal((await apiAs(token, 'POST', '/accounts', { name: 'A', types: ['Client'] })).status, 201);
   });
 
   test('there is always an active admin', async () => {
@@ -275,7 +344,7 @@ describe('users and roles', () => {
   });
 
   test('changes are written to the audit log with who made them', async () => {
-    await apiAs(manager, 'POST', '/accounts', { name: 'Logged', type: 'Client' });
+    await apiAs(manager, 'POST', '/accounts', { name: 'Logged', types: ['Client'] });
     await apiAs(viewer, 'DELETE', `/accounts/${(await api('GET', '/accounts')).body.data[0].id}`);
     await new Promise((r) => setTimeout(r, 100)); // written after the response
     const log = (await api('GET', '/admin/audit')).body.data;

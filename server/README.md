@@ -157,7 +157,7 @@ Each one supports:
 
 Date-range resources also take `?from=YYYY-MM-DD&to=YYYY-MM-DD`. `limit` defaults to 100, with a maximum of 500.
 
-The field rules for each resource are in [`src/resources.ts`](src/resources.ts).
+The field rules for each resource are in [`src/resources.ts`](src/resources.ts). An account has a list of `types`, and `?type=Vendor` returns every account whose list includes it.
 
 ### Other endpoints
 
@@ -168,9 +168,15 @@ The field rules for each resource are in [`src/resources.ts`](src/resources.ts).
 | `PUT /opportunities/:id/contacts` | Replace them: `{ "contactIds": [...] }` |
 | `GET /opportunity-contacts` | Every opportunity–contact link, as `{ opportunityId, contactId }` (for the pipeline board) |
 | `POST /opportunities/:id/convert` | Turn an opportunity into a project: `{ code, name, type?, startDate? }`. Creates the project for the opportunity's account with the opportunity's value as the contract value, links it, and marks the opportunity Won, all in one transaction. `409` if it already has a project or the code is taken |
+| `POST /contacts/:id/merge` | Merge a duplicate into this contact: `{ "fromId" }`. Fills blank fields, combines emails, tags and notes (differing values are added to the notes), moves activity, trips and opportunities, and deletes the other. Needs Update and Delete on Contacts |
 | `POST /contacts/import/linkedin` | Merge LinkedIn connections into Contacts: `{ rows: [{ firstName, lastName, url, email, company, position, connectedOn }], apply? }`. Matches existing contacts by LinkedIn link (in website or notes), then email, then a single contact with that name; fills only blank title, company (and its account), email and link, and adds a `LinkedIn` tag. Unmatched rows become new contacts with source `LinkedIn`; rows with no name are skipped. Without `apply: true` it's a preview: it runs the same steps, rolls them back and returns the counts (matched, updated, added, left out by reason) and lists of what would change |
 | `POST /contacts/import/outlook` | Merge an Outlook contact list into Contacts: `{ rows: [{ name, emails, company, title, mobile, businessPhone, homePhone, signaturePhones }], ownEmails?, includeAutomated?, apply? }`. Skips your own addresses (`ownEmails`, plus employees' emails and names) and, unless `includeAutomated`, automated senders and shared inboxes (no-reply, notifications, support@, billing@, ap@…). Rows with the same name become one person. Matches existing contacts by email, then a single contact with that name, and fills only blanks (title, company and account, phones, more emails) plus an `Outlook` tag. New contacts get source `Outlook`; with no company, a work email domain links them to an account when at least two, and three quarters or more, of the contacts at that domain belong to it. Same preview/apply behaviour and result shape as the LinkedIn import |
 | `GET /invoice-payments?from=&to=` | Every invoice payment, newest first, with its invoice number and client (for the Accounting ledger) |
+| `PUT /ledger/:id/attachment?name=bill.pdf` | Attach an invoice to a ledger entry. The request body is the file itself: a PDF, PNG, JPEG, GIF or WebP up to 10 MB. Replaces any earlier one. Needs Update on Accounting. The entry's `attachmentName` is set by this (blank = none) |
+| `GET`, `DELETE /ledger/:id/attachment` | Show the attached file in the browser, or remove it. Files are kept in `ledger_attachments`, so database backups include them |
+| `GET /vendor-details` | Every account's vendor details (tax, payment and remit-to information), without secrets |
+| `GET`, `PUT`, `DELETE /accounts/:id/vendor` | One account's vendor details. `PUT` saves only the fields sent; the first save needs the account to have the `Vendor` type. These go by the Vendor details permission, not Accounts |
+| `GET /accounts/:id/vendor/sensitive` | The full tax ID and bank details (needs Update on Vendor details; each view is logged) |
 | `GET /mileage-rates` | All mileage rates |
 | `GET /mileage-rates/lookup?date=&kind=` | The rate in effect on a date (`kind` is `business` or `charitable`) |
 | `PUT /mileage-rates/:kind/:effectiveDate` | Set a rate: `{ "ratePerMile": 0.70 }` |

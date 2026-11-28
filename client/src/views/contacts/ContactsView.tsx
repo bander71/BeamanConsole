@@ -48,7 +48,7 @@ export function ContactsView() {
   const sources = useMemo(() => [...new Set(contacts.map((c) => c.source).filter(Boolean))].sort(), [contacts])
 
   const shows: [string, string][] = [
-    ['all', 'Everyone'], ['people', 'People'], ['clients', 'Linked to a client'], ['followup', `Follow-up due (${due})`],
+    ['all', 'Everyone'], ['people', 'People'], ['clients', 'Linked to a client'], ['referral', 'Referral partners'], ['followup', `Follow-up due (${due})`],
     ['scheduled', 'Any follow-up set'], ['dups', `Possible duplicates (${dups.size})`],
     ...RELATIONSHIPS.map((r): [string, string] => ['rel:' + r, 'Relationship: ' + r]),
   ]
@@ -59,7 +59,8 @@ export function ContactsView() {
     const L = contacts.filter((c) => {
       if (show === 'people' && isCompany(c)) return false
       if (show === 'companies' && !isCompany(c)) return false
-      if (show === 'clients' && !(c.relationship === 'Client' || linkedAccount(c)?.type === 'Client')) return false
+      if (show === 'clients' && !(c.relationship === 'Client' || linkedAccount(c)?.types.includes('Client'))) return false
+      if (show === 'referral' && !c.referralPartner) return false
       if (show === 'followup' && !(c.followUp && c.followUp <= td)) return false
       if (show === 'scheduled' && !c.followUp) return false
       if (show === 'dups' && !dups.has(c.id)) return false
@@ -95,10 +96,10 @@ export function ContactsView() {
   function exportCsv() {
     const cols = ['Name', 'First Name', 'Last Name', 'Type', 'Company', 'Job Title', 'Relationship', 'Email', 'Email 2', 'Email 3',
       'Mobile Phone', 'Business Phone', 'Home Phone', 'Other Phone', 'Business Address', 'Home Address', 'Website', 'Keywords', 'Tags',
-      'Birthday', 'Next Follow-up', 'Last Contacted', 'Notes', 'Source', 'Date Added']
+      'Birthday', 'Next Follow-up', 'Last Contacted', 'Notes', 'Source', 'Date Added', 'Referral Partner']
     const rows = list.map(({ c }) => [c.name, c.firstName, c.lastName, c.kind, c.company, c.title, c.relationship, c.emails[0], c.emails[1],
       c.emails[2], c.mobile, c.businessPhone, c.homePhone, c.otherPhone, c.businessAddress, c.homeAddress, c.website, c.keywords,
-      c.tags.join(', '), c.birthday, c.followUp ?? '', last?.get(c.id) ?? '', c.notes, c.source, c.dateAdded ?? ''])
+      c.tags.join(', '), c.birthday, c.followUp ?? '', last?.get(c.id) ?? '', c.notes, c.source, c.dateAdded ?? '', c.referralPartner ? 'Yes' : ''])
     downloadCsv(`beaman-contacts_${td}.csv`, cols, rows)
   }
 
@@ -142,7 +143,7 @@ export function ContactsView() {
           <div className="clist">
             {list.length ? list.map(({ c, header }) => {
               const acct = linkedAccount(c)
-              const isClient = acct?.type === 'Client'
+              const isClient = !!acct?.types.includes('Client')
               const sub = isCompany(c) ? c.keywords || 'Company' : [c.title, c.company].filter(Boolean).join(' · ')
               return (
                 <Fragment key={c.id}>
@@ -156,6 +157,7 @@ export function ContactsView() {
                     </span>
                     <span className="cchips">
                       {c.followUp && c.followUp <= td && <span className="pill st-submitted">Follow up</span>}
+                      {c.referralPartner && <span className="chip">Referral Partner</span>}
                       {isClient ? <span className="chip bill">Client</span> : c.relationship ? <span className="chip">{c.relationship}</span> : null}
                     </span>
                   </button>

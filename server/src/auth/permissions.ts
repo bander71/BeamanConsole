@@ -30,10 +30,10 @@ export const AREAS: readonly AreaDef[] = [
   { key: 'mileage', label: 'Mileage', actions: CRUD, ownOnly: true },
   { key: 'pipeline', label: 'Pipeline', actions: CRUD },
   { key: 'accounts', label: 'Accounts', actions: CRUD },
-  { key: 'contacts', label: 'Contacts', actions: CRUD, note: 'Create includes importing contacts' },
+  { key: 'vendors', label: 'Vendor details', actions: CRUD, note: "An account's tax, payment and bank details. Seeing the full tax ID and bank details needs Update" },
+  { key: 'contacts', label: 'Contacts', actions: CRUD, note: 'Create includes importing contacts. Merging needs Update and Delete' },
   { key: 'invoices', label: 'Invoices', actions: CRUD, note: 'Update includes sending, voiding and recording payments' },
   { key: 'accounting', label: 'Accounting', actions: CRUD, note: 'Includes the P&L, receivables and contractor reports' },
-  { key: 'vendors', label: 'Vendors', actions: CRUD, note: 'Seeing the full tax ID and bank details needs Update' },
   { key: 'reports', label: 'Reports', actions: ['read'] },
   { key: 'employees', label: 'Employees', actions: CRUD },
   { key: 'setup', label: 'Setup', actions: CRUD, note: 'Projects, tasks and rates, people who log time, vehicles, mileage rates' },
@@ -76,6 +76,7 @@ type RuleRow = [methods: string[], path: RegExp, rule: Rule | { areas: Area[]; a
 const under = (...prefixes: string[]) => new RegExp(`^/(${prefixes.join('|')})(/|$)`);
 
 // First match wins. Paths are relative to /api, without the query string.
+// Write them in lower case with no trailing slash (see `ruleFor`).
 const RULES: RuleRow[] = [
   [READ, /^\/health$/, { kind: 'public' }],
   [ANY, /^\/admin(\/|$)/, { kind: 'admin' }],
@@ -99,7 +100,14 @@ const RULES: RuleRow[] = [
 
   [['POST'], /^\/opportunities\/[^/]+\/convert$/, { areas: ['pipeline'], action: 'update' }],
   [ANY, under('opportunities', 'opportunity-contacts'), { areas: ['pipeline'] }],
+  // An account's vendor details. Full tax ID and bank details: only for those who may change them.
+  // A save that creates them also needs "create" (checked in the route).
+  [READ, /^\/accounts\/[^/]+\/vendor\/sensitive$/, { areas: ['vendors'], action: 'update' }],
+  [ANY, /^\/accounts\/[^/]+\/vendor(\/|$)/, { areas: ['vendors'] }],
+  [ANY, under('vendor-details'), { areas: ['vendors'] }],
   [ANY, under('accounts'), { areas: ['accounts'] }],
+  // Merging changes one contact and deletes another (the route also checks Delete).
+  [['POST'], /^\/contacts\/[^/]+\/merge$/, { areas: ['contacts'], action: 'update' }],
   [ANY, under('contacts'), { areas: ['contacts'] }],
   // Activity notes sit on a contact, an account or an opportunity.
   [ANY, under('activities'), { areas: ['contacts', 'accounts', 'pipeline'] }],
@@ -108,9 +116,6 @@ const RULES: RuleRow[] = [
   [['DELETE'], /^\/invoices\/[^/]+\/payments\/[^/]+$/, { areas: ['invoices'], action: 'update' }],
   [ANY, under('invoices', 'invoice-payments'), { areas: ['invoices'] }],
   [ANY, under('ledger'), { areas: ['accounting'] }],
-  // Full tax ID and bank details: only for those who may change the vendor.
-  [READ, /^\/vendors\/[^/]+\/sensitive$/, { areas: ['vendors'], action: 'update' }],
-  [ANY, under('vendors'), { areas: ['vendors'] }],
 
   // Reports belong to the screen that shows them.
   [READ, under('reports/budgets'), { areas: ['budgets'] }],
@@ -125,8 +130,11 @@ const RULES: RuleRow[] = [
 /** The rule for a request, or null if no rule covers it (admins only). */
 export function ruleFor(method: string, path: string): Rule | null {
   const m = method.toUpperCase();
+  // Express routes ignore capitals and one trailing slash, so matching here must too.
+  // Otherwise a request can miss its specific rule and fall through to a weaker one.
+  const p = path.toLowerCase().replace(/(?<=.)\/$/, '');
   for (const [methods, re, rule] of RULES) {
-    if (!methods.includes(m) || !re.test(path)) continue;
+    if (!methods.includes(m) || !re.test(p)) continue;
     if ('kind' in rule) return rule;
     const action = rule.action ?? METHOD_ACTION[m];
     return action ? { kind: 'area', areas: rule.areas, action } : null;

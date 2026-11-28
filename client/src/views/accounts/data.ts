@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { activitiesKey } from '../../api/activities.ts'
 import { api, getAll, qs, type One } from '../../api/client.ts'
 import type { Account, AccountInput, AccountStats, AccountSummary, Contact, Opportunity } from '../../api/types.ts'
+import { vendorDetailsKey } from './vendorData.ts'
 
 const thisYear = () => new Date().getFullYear()
 
@@ -70,7 +71,8 @@ export function useAccountMutations() {
           qc.removeQueries({ queryKey: key, exact: true })
         }
         qc.setQueryData<Account[]>(keys.accounts, (list) => list?.filter((x) => x.id !== id))
-        // Contacts linked to it are unlinked by the database.
+        // The database also deletes its vendor details and unlinks its contacts.
+        qc.invalidateQueries({ queryKey: vendorDetailsKey })
         qc.invalidateQueries({ queryKey: ['contacts'] })
         refresh()
       },

@@ -22,9 +22,9 @@ describe('health', () => {
 
 describe('accounts CRUD', () => {
   test('create, read, update, delete', async () => {
-    const created = await create('/accounts', { name: '  Acme Corp ', type: 'Client', aliases: ['Acme'], followUp: '2026-12-01' });
+    const created = await create('/accounts', { name: '  Acme Corp ', types: ['Client'], aliases: ['Acme'], followUp: '2026-12-01' });
     assert.equal(created.name, 'Acme Corp', 'trims text');
-    assert.equal(created.type, 'Client');
+    assert.deepEqual(created.types, ['Client']);
     assert.deepEqual(created.aliases, ['Acme']);
     assert.equal(created.followUp, '2026-12-01', 'dates come back as YYYY-MM-DD');
     assert.equal(created.notes, '', 'database defaults fill omitted fields');
@@ -44,9 +44,9 @@ describe('accounts CRUD', () => {
   });
 
   test('list supports search, filters and paging', async () => {
-    await create('/accounts', { name: 'Acme Corp', type: 'Client' });
-    await create('/accounts', { name: 'Beta LLC', type: 'Prospect', aliases: ['Smart Pro'] });
-    await create('/accounts', { name: 'Gamma Inc', type: 'Client' });
+    await create('/accounts', { name: 'Acme Corp', types: ['Client'] });
+    await create('/accounts', { name: 'Beta LLC', types: ['Prospect'], aliases: ['Smart Pro'] });
+    await create('/accounts', { name: 'Gamma Inc', types: ['Client'] });
 
     const all = await api('GET', '/accounts');
     assert.equal(all.body.total, 3);
@@ -212,7 +212,7 @@ describe('opportunity contacts', () => {
 
 describe('convert opportunity to project', () => {
   test('creates the project, links it and marks the deal Won', async () => {
-    const acct = await create('/accounts', { name: 'Acme', type: 'Client' });
+    const acct = await create('/accounts', { name: 'Acme', types: ['Client'] });
     const opp = await create('/opportunities', { name: 'Acme Phase 2', accountId: acct.id, stage: 'Proposal Sent', value: 48000, type: 'Flat Fee' });
     const res = await api('POST', `/opportunities/${opp.id}/convert`, { code: 'acme26', name: 'Acme Phase 2', startDate: '2026-12-01' });
     assert.equal(res.status, 201);

@@ -13,7 +13,7 @@ export interface Account {
   id: string
   name: string
   aliases: string[]
-  type: AccountType | null
+  types: AccountType[]
   category: string
   phone: string
   website: string
@@ -83,6 +83,7 @@ export interface Contact {
   birthday: string
   category: string
   relationship: string
+  referralPartner: boolean
   tags: string[]
   keywords: string
   notes: string
@@ -265,42 +266,36 @@ export interface Employee {
   active: boolean
 }
 
-// ---- vendors ----
+// ---- vendor details (of an account with the Vendor type) ----
 
-export const VENDOR_TYPES = [
+export const VENDOR_CATEGORIES = [
   'Supplier', 'Contractor', 'Service provider', 'Professional services',
   'Software & subscriptions', 'Utility', 'Government / tax agency', 'Other',
 ] as const
-export type VendorType = (typeof VENDOR_TYPES)[number]
+export type VendorCategory = (typeof VENDOR_CATEGORIES)[number]
 export const VENDOR_STATUSES = ['Active', 'Inactive', 'On hold'] as const
 export type VendorStatus = (typeof VENDOR_STATUSES)[number]
 export const TAX_FORMS = ['', 'W-9', 'W-8BEN', 'W-8BEN-E', 'W-8 (other)'] as const
 export const PAYMENT_TERMS = ['Due on receipt', 'Net 10', 'Net 15', 'Net 30', 'Net 45', 'Net 60', 'Net 90'] as const
 export const VENDOR_PAYMENT_METHODS = ['', 'ACH', 'Check', 'Card', 'Wire'] as const
 
-export interface Vendor {
-  id: string
+export interface VendorDetails {
+  accountId: string
   vendorNumber: number
+  /** Blank when it's the account name. */
   legalName: string
-  displayName: string
-  type: VendorType
+  category: VendorCategory
   status: VendorStatus
   contactName: string
   email: string
-  phone: string
-  website: string
-  mailStreet: string
-  mailCity: string
-  mailState: string
-  mailPostalCode: string
-  mailCountry: string
+  /** True: pay to the account's address. */
   remitSameAsMailing: boolean
   remitStreet: string
   remitCity: string
   remitState: string
   remitPostalCode: string
   remitCountry: string
-  /** Last 4 characters only; the full tax ID comes from /vendors/:id/sensitive. */
+  /** Last 4 characters only; the full tax ID comes from /accounts/:id/vendor/sensitive. */
   taxIdLast4: string
   hasTaxId: boolean
   is1099: boolean
@@ -312,7 +307,6 @@ export interface Vendor {
   hasBankDetails: boolean
   /** e.g. "First Bank ••6789" */
   bankSummary: string
-  notes: string
   createdAt: string
   createdBy: string | null
   createdByName: string | null
@@ -338,7 +332,7 @@ export interface VendorSensitive {
   bank: BankDetails | null
 }
 
-type VendorReadOnly = 'id' | 'vendorNumber' | 'taxIdLast4' | 'hasTaxId' | 'hasBankDetails' | 'bankSummary'
+type VendorReadOnly = 'accountId' | 'vendorNumber' | 'taxIdLast4' | 'hasTaxId' | 'hasBankDetails' | 'bankSummary'
   | 'createdAt' | 'createdBy' | 'createdByName' | 'createdByEmail' | 'updatedAt' | 'updatedBy' | 'updatedByName' | 'updatedByEmail'
 /** taxId / bank: leave out to keep what's saved, null to remove. */
-export type VendorInput = Partial<Omit<Vendor, VendorReadOnly>> & { taxId?: string | null; bank?: BankDetails | null }
+export type VendorDetailsInput = Partial<Omit<VendorDetails, VendorReadOnly>> & { taxId?: string | null; bank?: BankDetails | null }

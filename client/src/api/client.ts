@@ -13,12 +13,14 @@ export class ApiError extends Error {
 }
 
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  // A file is sent as it is; anything else as JSON.
+  const isFile = body instanceof Blob
   let res: Response
   try {
     res = await fetch('/api' + path, {
       method,
-      headers: body === undefined ? {} : { 'content-type': 'application/json' },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      headers: body === undefined ? {} : { 'content-type': isFile ? body.type || 'application/octet-stream' : 'application/json' },
+      body: body === undefined ? undefined : isFile ? body : JSON.stringify(body),
     })
   } catch {
     throw new ApiError(0, "Can't reach the server. Check that the API is running.")

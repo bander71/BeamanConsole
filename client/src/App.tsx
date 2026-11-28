@@ -18,7 +18,6 @@ import { SetupView } from './views/setup/SetupView.tsx'
 import { useSubmittedCount } from './views/timesheet/data.ts'
 import { TimesheetView } from './views/timesheet/TimesheetView.tsx'
 import { UsersView } from './views/users/UsersView.tsx'
-import { VendorsView } from './views/vendors/VendorsView.tsx'
 
 // Same views and order as the prototype's top bar. `area` is the permission area
 // (server/src/auth/permissions.ts) whose Read right shows the view. Users & roles
@@ -38,7 +37,6 @@ const NAV: { path: string; label: string; area: string; built?: boolean }[][] = 
   [
     { path: 'invoices', label: 'Invoices', area: 'invoices', built: true },
     { path: 'accounting', label: 'Accounting', area: 'accounting', built: true },
-    { path: 'vendors', label: 'Vendors', area: 'vendors', built: true },
     { path: 'reports', label: 'Reports', area: 'reports', built: true },
   ],
   [
@@ -151,8 +149,6 @@ export function App() {
           <Route path="/invoices" element={guarded('invoices', <InvoicesView />)} />
           <Route path="/invoices/:id" element={guarded('invoices', <InvoicesView />)} />
           <Route path="/accounting" element={guarded('accounting', <AccountingView />)} />
-          <Route path="/vendors" element={guarded('vendors', <VendorsView />)} />
-          <Route path="/vendors/:id" element={guarded('vendors', <VendorsView />)} />
           <Route path="/reports" element={guarded('reports', <ReportsView />)} />
           <Route path="/employees" element={guarded('employees', <EmployeesView />)} />
           <Route path="/setup" element={guarded('setup', <SetupView />)} />

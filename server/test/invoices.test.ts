@@ -13,8 +13,8 @@ let acme: any, beta: any, dev: any, build: any, flat: any, admin: any, betaTask:
 
 beforeEach(async () => {
   await api('PUT', '/settings/invoicing', { numberPrefix: 'BC', taxRate: 0.08, termsDays: 30 });
-  acme = await create('/accounts', { name: 'Acme', type: 'Client', billingAttn: 'Pat Payable', billingEmail: 'ap@acme.test', address: '1 Main St' });
-  beta = await create('/accounts', { name: 'Beta', type: 'Client' });
+  acme = await create('/accounts', { name: 'Acme', types: ['Client'], billingAttn: 'Pat Payable', billingEmail: 'ap@acme.test', address: '1 Main St' });
+  beta = await create('/accounts', { name: 'Beta', types: ['Client'] });
   dev = await create('/resources', { name: 'Dev One' });
   const acmeProj = await create('/projects', { code: 'ACME', name: 'Acme Build', accountId: acme.id });
   const acmeFlat = await create('/projects', { code: 'ACMEFF', name: 'Acme Assessment', accountId: acme.id, type: 'Flat Fee' });

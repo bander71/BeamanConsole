@@ -7,7 +7,10 @@ db/
 ├── migrations/   Numbered SQL files, applied in order
 │   ├── 001_initial_schema.sql
 │   ├── 002_time_billed_outside.sql   Time billed outside the app; where imported time came from
-│   └── 003_invoice_source.sql        Where an invoice came from (`harvest`) and its stored original PDF
+│   ├── 003_invoice_source.sql        Where an invoice came from (`harvest`) and its stored original PDF
+│   ├── 007_contact_referral_partner.sql   Referral Partner tick on contacts
+│   └── 008_vendors_into_accounts.sql      Accounts can have several types; vendors become accounts
+│   └── 009_ledger_attachments.sql         An invoice file attached to an expense
 └── tests/
     └── smoke_test.sql   Inserts sample data, checks the rules, rolls back
 ```

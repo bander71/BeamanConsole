@@ -25,8 +25,8 @@ INSERT INTO employees (id, first_name, last_name, email) VALUES
   ('00000000-0000-0000-0000-000000000001', 'Test', 'Rep', 'rep@example.com');
 INSERT INTO resources (id, name, contractor) VALUES
   ('00000000-0000-0000-0000-000000000002', 'Test Contractor', true);
-INSERT INTO accounts (id, name, aliases, type) VALUES
-  ('00000000-0000-0000-0000-000000000003', 'Acme Corp', '{"Acme"}', 'Client');
+INSERT INTO accounts (id, name, aliases, types) VALUES
+  ('00000000-0000-0000-0000-000000000003', 'Acme Corp', '{"Acme"}', '{Client,Vendor}');
 INSERT INTO projects (id, code, name, account_id) VALUES
   ('00000000-0000-0000-0000-000000000004', 'ACME1', 'Acme Rollout', '00000000-0000-0000-0000-000000000003');
 INSERT INTO tasks (id, task_number, project_id, resource_id, name, bill_rate, cost_rate, budget_hours) VALUES
@@ -75,7 +75,7 @@ END $$;
 
 -- Rules that must reject bad data
 SELECT FROM pg_temp.expect_error($$INSERT INTO accounts (name) VALUES ('ACME CORP')$$, '23505');                -- duplicate name, any case
-SELECT FROM pg_temp.expect_error($$INSERT INTO accounts (name, type) VALUES ('X', 'Customer')$$, '23514');       -- unknown type
+SELECT FROM pg_temp.expect_error($$INSERT INTO accounts (name, types) VALUES ('X', '{Customer}')$$, '23514');       -- unknown type
 SELECT FROM pg_temp.expect_error($$INSERT INTO opportunities (name, stage) VALUES ('X', 'Maybe')$$, '23514');    -- unknown stage
 SELECT FROM pg_temp.expect_error($$INSERT INTO timesheets (resource_id, week_start)
   VALUES ('00000000-0000-0000-0000-000000000002', '2026-11-04')$$, '23514');                                -- week must start Monday

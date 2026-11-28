@@ -7,9 +7,11 @@ import { resourceDefs } from './resources.ts';
 import { adminRoutes } from './routes/admin.ts';
 import { authRoutes } from './routes/auth.ts';
 import { contactImportRoutes } from './routes/contactImport.ts';
+import { contactMergeRoutes } from './routes/contactMerge.ts';
 import { extraRoutes } from './routes/extra.ts';
 import { outlookImportRoutes } from './routes/outlookImport.ts';
 import { invoiceRoutes } from './routes/invoices.ts';
+import { ledgerAttachmentRoutes } from './routes/ledgerAttachments.ts';
 import { reportRoutes } from './routes/reports.ts';
 import { timesheetRoutes } from './routes/timesheets.ts';
 import { vendorRoutes } from './routes/vendors.ts';
@@ -37,12 +39,14 @@ export function createApp() {
 
   api.use(adminRoutes);
   api.use(contactImportRoutes);
+  api.use(contactMergeRoutes);
   api.use(outlookImportRoutes);
   api.use(extraRoutes);
   api.use(timesheetRoutes);
   api.use(invoiceRoutes);
   api.use(reportRoutes);
   api.use(vendorRoutes);
+  api.use(ledgerAttachmentRoutes);
   for (const def of resourceDefs) api.use(def.path, crudRouter(def));
 
   api.use((req) => {

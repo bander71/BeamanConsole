@@ -8,6 +8,8 @@ import { useToast } from '../../components/toast-context.ts'
 import { fh2, fm, fmi, initials, parse, shortDate } from '../../lib/format.ts'
 import { stageClass } from '../../lib/stages.ts'
 import { AccountForm } from './AccountForm.tsx'
+import { useVendorDetails } from './vendorData.ts'
+import { VendorSection } from './VendorSection.tsx'
 import { useAccountContacts, useAccountMutations, useAccountOpportunities, useAccountSummary } from './data.ts'
 
 export function AccountDetail({ account: a, accounts }: { account: Account; accounts: Account[] }) {
@@ -20,6 +22,7 @@ export function AccountDetail({ account: a, accounts }: { account: Account; acco
   const opps = useAccountOpportunities(a.id).data ?? []
   const { update, remove } = useAccountMutations()
   const year = summary?.year
+  const hasVendorDetails = !!useVendorDetails().data?.has(a.id)
 
   if (editing) return <AccountForm account={a} accounts={accounts} onDone={() => setEditing(false)} />
 
@@ -45,7 +48,9 @@ export function AccountDetail({ account: a, accounts }: { account: Account; acco
         <div style={{ minWidth: 0, flex: 1 }}>
           <h2 style={{ fontSize: 18 }}>{a.name}</h2>
           <div className="row" style={{ gap: 6, marginTop: 6 }}>
-            {a.type ? <span className={'chip' + (a.type === 'Client' ? ' bill' : '')}>{a.type}</span> : <span className="note">Type not set</span>}
+            {a.types.length
+              ? a.types.map((t) => <span className={'chip' + (t === 'Client' ? ' bill' : '')} key={t}>{t}</span>)
+              : <span className="note">Type not set</span>}
             {a.source && <span className="chip">From {a.source}</span>}
           </div>
         </div>
@@ -55,7 +60,7 @@ export function AccountDetail({ account: a, accounts }: { account: Account; acco
       {confirmDelete && (
         <div className="confirm">
           <strong>Delete {a.name}?</strong>
-          <span className="note">Contacts, projects and trips stay; they just stop linking here.</span>
+          <span className="note">Contacts, projects and trips stay; they just stop linking here.{hasVendorDetails && ' Its saved vendor, tax and bank details are deleted too.'}</span>
           <span className="spacer" />
           <button className="btn" onClick={() => setConfirmDelete(false)}>Cancel</button>
           <button className="btn danger" onClick={doDelete} disabled={remove.isPending}>Delete account</button>
@@ -76,6 +81,8 @@ export function AccountDetail({ account: a, accounts }: { account: Account; acco
 
       <div className="cbody">
         <FollowUp value={a.followUp} onChange={setFollowUp} />
+
+        {a.types.includes('Vendor') && <VendorSection account={a} />}
 
         <div className="cgrid">
           <div>

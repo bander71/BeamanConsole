@@ -23,8 +23,15 @@ export interface LedgerEntry {
   accountId: string | null
   method: string | null
   memo: string
+  /** Name of the attached invoice file; '' when there isn't one. */
+  attachmentName: string
 }
-export type LedgerInput = Omit<LedgerEntry, 'id'>
+/** What can be saved. Leaving out accountId keeps the entry's current one. */
+export type LedgerInput = Omit<LedgerEntry, 'id' | 'attachmentName' | 'accountId'> & { accountId?: string | null }
+
+export const attachmentUrl = (entryId: string) => `/api/ledger/${entryId}/attachment`
+export const ATTACHMENT_ACCEPT = 'application/pdf,image/png,image/jpeg,image/gif,image/webp'
+export const ATTACHMENT_MAX_MB = 10
 
 export interface InvoicePayment {
   id: string
@@ -93,16 +100,33 @@ export const useLedger = (from: string, to: string) =>
 export const usePayments = (from: string, to: string) =>
   useQuery({ queryKey: ['invoices', 'payments', from, to], queryFn: () => data<InvoicePayment[]>('/invoice-payments' + qs({ from, to })), ...fresh })
 
-/** Save, update or delete a manual ledger entry, then refresh the books. */
+/**
+ * Save, update or delete a manual ledger entry, then refresh the books.
+ * `file` attaches an invoice (null removes the current one). If the entry saves
+ * but the file doesn't, the result carries the reason in `fileError`.
+ */
 export function useLedgerMutation() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: async (m: { id?: string; body?: LedgerInput; remove?: boolean }) => {
-      if (m.remove) return api.del(`/ledger/${m.id}`)
-      if (m.id) return api.patch(`/ledger/${m.id}`, m.body)
-      return api.post('/ledger', m.body)
+    mutationFn: async (m: { id?: string; body?: LedgerInput; file?: File | null; remove?: boolean }) => {
+      if (m.remove) {
+        await api.del(`/ledger/${m.id}`)
+        return {}
+      }
+      const saved = m.id
+        ? await api.patch<{ data: LedgerEntry }>(`/ledger/${m.id}`, m.body)
+        : await api.post<{ data: LedgerEntry }>('/ledger', m.body)
+      const path = `/ledger/${saved.data.id}/attachment`
+      try {
+        if (m.file) await api.put(path + qs({ name: m.file.name }), m.file)
+        else if (m.file === null) await api.del(path)
+      } catch (err) {
+        return { fileError: (err as Error).message }
+      }
+      return {}
     },
-    onSuccess: () => {
+    // Even after a failure: the entry may have been saved before the error.
+    onSettled: () => {
       qc.invalidateQueries({ queryKey: ['ledger'] })
       qc.invalidateQueries({ queryKey: ['reports'] })
     },

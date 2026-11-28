@@ -7,7 +7,7 @@ import { isAllTime, RANGE_LABELS, rangeDates, type Range } from '../../lib/perio
 import { useAccounts } from '../accounts/data.ts'
 import { useResources } from '../timesheet/data.ts'
 import {
-  CONTRACTORS, EXP_CATS, INC_CATS, METHODS, useContractors, useLedger, useLedgerMutation, usePayments, usePnl, usePnlMonthly, useReceivables,
+  ATTACHMENT_ACCEPT, ATTACHMENT_MAX_MB, attachmentUrl, CONTRACTORS, EXP_CATS, INC_CATS, METHODS, useContractors, useLedger, useLedgerMutation, usePayments, usePnl, usePnlMonthly, useReceivables,
   type Basis, type LedgerEntry,
 } from './data.ts'
 
@@ -35,6 +35,7 @@ interface TxOpen {
   type: 'income' | 'expense'
   entry?: LedgerEntry
   resourceId?: string
+  payee?: string
   amount?: string
 }
 
@@ -380,7 +381,7 @@ export function AccountingView() {
                     <td className="n num">{fm2(c.owed)}</td>
                     <td className="n">
                       {c.owed > 0.004 && (
-                        <button className="btn sm" onClick={() => openTx({ type: 'expense', resourceId: c.resourceId, amount: c.owed.toFixed(2) })}>
+                        <button className="btn sm" onClick={() => openTx({ type: 'expense', resourceId: c.resourceId, payee: c.name, amount: c.owed.toFixed(2) })}>
                           Pay
                         </button>
                       )}
@@ -434,7 +435,25 @@ export function AccountingView() {
                         </>
                       )}
                     </td>
-                    <td className="note">{t.memo}</td>
+                    <td className="note">
+                      {t.memo}
+                      {t.entry?.attachmentName && (
+                        <>
+                          {' '}
+                          <a
+                            className="chip"
+                            href={attachmentUrl(t.entry.id)}
+                            target="_blank"
+                            rel="noreferrer"
+                            title={t.entry.attachmentName}
+                            onClick={(ev) => ev.stopPropagation()}
+                            onKeyDown={(ev) => ev.stopPropagation()}
+                          >
+                            Invoice
+                          </a>
+                        </>
+                      )}
+                    </td>
                     <td>{t.method}</td>
                     <td className="n num">{t.type === 'income' ? fm2(t.amount) : ''}</td>
                     <td className="n num">{t.type === 'expense' ? fm2(t.amount) : ''}</td>
@@ -474,33 +493,70 @@ function TxForm({ open, onClose }: { open: TxOpen; onClose: () => void }) {
   const contractors = resources.filter((r) => r.contractor)
   const e = open.entry
   const type = e?.type ?? open.type
+  // An expense is paid to a vendor; income can come from any account. Other names can still be typed.
+  const payees = type === 'expense' ? accounts.filter((a) => a.types.includes('Vendor')) : accounts
   const [f, setF] = useState(() => ({
     date: e?.entryDate ?? today(),
     amount: e ? String(e.amount) : (open.amount ?? ''),
     category: e?.category ?? (type === 'income' ? INC_CATS[0] : open.resourceId ? CONTRACTORS : EXP_CATS[1]),
-    payee: e?.payee ?? '',
+    // Older contractor payments may have no payee of their own: show the contractor's name.
+    payee: e ? e.payee || resources.find((r) => r.id === e.resourceId)?.name || '' : (open.payee ?? ''),
     resourceId: e?.resourceId ?? open.resourceId ?? '',
     method: e?.method ?? 'ACH',
     accountId: e?.accountId ?? '',
     memo: e?.memo ?? '',
   }))
   const [confirmDel, setConfirmDel] = useState(false)
+  // The invoice: a newly picked file, null to remove the saved one, undefined to leave it.
+  const [file, setFile] = useState<File | null | undefined>(undefined)
+  const [initialPayee] = useState(f.payee)
+  const attached = file === undefined ? (e?.attachmentName ?? '') : ''
   const cats: readonly string[] = type === 'income' ? INC_CATS : EXP_CATS
   const set = (patch: Partial<typeof f>) => setF({ ...f, ...patch })
+
+  /**
+   * An expense has no contractor selection: the contractor is the one named in "Paid to".
+   * While the name is unchanged, the entry keeps the contractor it already has.
+   */
+  function expenseResourceId() {
+    const current = e?.resourceId ?? open.resourceId
+    if (current && f.payee === initialPayee) return current
+    const name = f.payee.trim().toLowerCase()
+    return contractors.find((r) => r.name.trim().toLowerCase() === name)?.id ?? null
+  }
+
+  function pickFile(input: HTMLInputElement) {
+    const picked = input.files?.[0]
+    if (!picked) return setFile(undefined)
+    const problem = !ATTACHMENT_ACCEPT.split(',').includes(picked.type)
+      ? 'Attach a PDF or a picture (PNG, JPEG, GIF or WebP).'
+      : picked.size > ATTACHMENT_MAX_MB * 1024 * 1024
+        ? `The file is larger than ${ATTACHMENT_MAX_MB} MB.`
+        : ''
+    if (problem) {
+      input.value = ''
+      setFile(undefined)
+      return toast(problem)
+    }
+    setFile(picked)
+  }
 
   async function onSave() {
     const amount = Math.round(Number(f.amount.replace(/[$,]/g, '')) * 100) / 100
     if (!f.date) return toast('Enter the date.')
     if (!(amount > 0)) return toast('Enter an amount greater than zero.')
-    if (f.category === CONTRACTORS && !f.resourceId) return toast('Pick which contractor was paid.')
+    const resourceId = type === 'expense' ? expenseResourceId() : f.resourceId || null
+    if (f.category === CONTRACTORS && !resourceId) return toast("Enter the contractor's name in Paid to.")
     const body = {
       entryDate: f.date, type, category: f.category, amount,
-      payee: f.payee.trim() || resources.find((r) => r.id === f.resourceId)?.name || '',
-      resourceId: f.resourceId || null, method: f.method, accountId: f.accountId || null, memo: f.memo.trim(),
+      payee: f.payee.trim() || resources.find((r) => r.id === resourceId)?.name || '',
+      resourceId, method: f.method, memo: f.memo.trim(),
+      // Expenses have no account selection, so an entry's existing account is left alone.
+      ...(type === 'income' ? { accountId: f.accountId || null } : {}),
     }
     try {
-      await save.mutateAsync({ id: e?.id, body })
-      toast('Entry saved')
+      const { fileError } = await save.mutateAsync({ id: e?.id, body, file })
+      toast(fileError ? `Entry saved, but the invoice wasn't updated: ${fileError}. Open the entry to try again.` : 'Entry saved')
       onClose()
     } catch (err) {
       toast((err as Error).message)
@@ -569,22 +625,24 @@ function TxForm({ open, onClose }: { open: TxOpen; onClose: () => void }) {
           {type === 'income' ? 'Received from' : 'Paid to'}
           <input className="field" list="ledgerAccountNames" value={f.payee} onChange={(ev) => set({ payee: ev.target.value })} />
           <datalist id="ledgerAccountNames">
-            {accounts.map((a) => (
+            {(type === 'expense' && f.category === CONTRACTORS ? contractors : payees).map((a) => (
               <option key={a.id} value={a.name} />
             ))}
           </datalist>
         </label>
-        <label className="lbl">
-          Contractor
-          <select value={f.resourceId} onChange={(ev) => set({ resourceId: ev.target.value })}>
-            <option value="">None</option>
-            {contractors.map((r) => (
-              <option key={r.id} value={r.id}>
-                {r.name}
-              </option>
-            ))}
-          </select>
-        </label>
+        {type === 'income' && (
+          <label className="lbl">
+            Contractor
+            <select value={f.resourceId} onChange={(ev) => set({ resourceId: ev.target.value })}>
+              <option value="">None</option>
+              {contractors.map((r) => (
+                <option key={r.id} value={r.id}>
+                  {r.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         <label className="lbl">
           Method
           <select value={f.method} onChange={(ev) => set({ method: ev.target.value })}>
@@ -593,21 +651,49 @@ function TxForm({ open, onClose }: { open: TxOpen; onClose: () => void }) {
             ))}
           </select>
         </label>
-        <label className="lbl">
-          Account
-          <select value={f.accountId} onChange={(ev) => set({ accountId: ev.target.value })}>
-            <option value="">None</option>
-            {accounts.map((a) => (
-              <option key={a.id} value={a.id}>
-                {a.name}
-              </option>
-            ))}
-          </select>
-        </label>
+        {type === 'income' && (
+          <label className="lbl">
+            Account
+            <select value={f.accountId} onChange={(ev) => set({ accountId: ev.target.value })}>
+              <option value="">None</option>
+              {accounts.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         <label className="lbl full">
           Memo
           <input className="field" placeholder="What was it for?" value={f.memo} onChange={(ev) => set({ memo: ev.target.value })} />
         </label>
+        {/* Also shown for an income entry that already has a file, so it can still be seen. */}
+        {(type === 'expense' || e?.attachmentName) && (
+          <div className="lbl full">
+            <label htmlFor="ledgerInvoice">Invoice (PDF or picture, up to {ATTACHMENT_MAX_MB} MB)</label>
+            {attached && (
+              <div className="row">
+                <a className="btn sm" href={attachmentUrl(e!.id)} target="_blank" rel="noreferrer">
+                  View invoice
+                </a>
+                <span>{attached}</span>
+                <button type="button" className="btn sm quiet danger" onClick={() => setFile(null)}>
+                  Remove
+                </button>
+              </div>
+            )}
+            {file === null && e?.attachmentName && (
+              <div className="row">
+                <span>{e.attachmentName} will be removed when you save.</span>
+                <button type="button" className="btn sm quiet" onClick={() => setFile(undefined)}>
+                  Keep it
+                </button>
+              </div>
+            )}
+            <input id="ledgerInvoice" type="file" accept={ATTACHMENT_ACCEPT} onChange={(ev) => pickFile(ev.target)} />
+          </div>
+        )}
       </div>
     </>
   )

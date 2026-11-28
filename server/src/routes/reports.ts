@@ -43,7 +43,8 @@ const OPEN_INVOICES = `
 // ---- budgets -----------------------------------------------------------------------------
 // GET /reports/budgets
 // Every project with its tasks: budget vs actual hours (all statuses, all time),
-// value, cost and margin. Projects where no task is billable are "internal"
+// value, cost and margin. A project is active while at least one task is active.
+// Projects where no task is billable are "internal"
 // and have no value, cost or margin.
 
 reportRoutes.get('/reports/budgets', async (_req, res) => {
@@ -90,6 +91,7 @@ reportRoutes.get('/reports/budgets', async (_req, res) => {
     if (internal) for (const t of p.tasks) t.value = t.cost = t.margin = null;
     return {
       ...p,
+      active: p.tasks.some((t: any) => t.active),
       internal,
       totals: {
         budgetHours, actualHours,
@@ -449,7 +451,7 @@ reportRoutes.get('/reports/accounts/:id', async (req, res) => {
 // characters with a space); for a company, a trip whose purpose or contact
 // text contains the company name.
 
-const TRIP_MATCHES_CONTACT = `(
+export const tripMatchesContact = `(
   t.contact_id = c.id
   OR (c.kind <> 'company' AND length(c.name) >= 4 AND strpos(c.name, ' ') > 0
       AND strpos(lower(t.contact_name), lower(c.name)) > 0)
@@ -460,7 +462,7 @@ const CONTACT_LAST = `
   SELECT c.id AS contact_id,
     nullif(greatest(
       coalesce((SELECT max(a.activity_date) FROM activities a WHERE a.contact_id = c.id), '0001-01-01'),
-      coalesce((SELECT max(t.trip_date) FROM trips t WHERE ${TRIP_MATCHES_CONTACT}), '0001-01-01')
+      coalesce((SELECT max(t.trip_date) FROM trips t WHERE ${tripMatchesContact}), '0001-01-01')
     ), '0001-01-01') AS last_activity
   FROM contacts c`;
 
@@ -476,7 +478,7 @@ reportRoutes.get('/reports/contacts/:id', async (req, res) => {
   if (!last) throw notFound('Contact');
   const { rows: trips } = await pool.query(
     `SELECT t.id, t.trip_date, t.kind, t.purpose, t.miles, t.client_name, t.contact_name
-     FROM trips t, contacts c WHERE c.id = $1 AND ${TRIP_MATCHES_CONTACT}
+     FROM trips t, contacts c WHERE c.id = $1 AND ${tripMatchesContact}
      ORDER BY t.trip_date DESC, t.created_at DESC`, [id]);
   const { rows: opps } = await pool.query(
     `SELECT o.id, o.name, o.stage, o.value, o.target_close, o.account_id

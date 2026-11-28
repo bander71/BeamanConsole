@@ -39,7 +39,7 @@ export async function apiAs(token: string, method: string, path: string, body?: 
       ...(token ? { cookie: `bc_session=${token}` } : {}),
       ...headers,
     },
-    body: body === undefined ? undefined : typeof body === 'string' ? body : JSON.stringify(body),
+    body: body === undefined ? undefined : typeof body === 'string' || body instanceof Uint8Array ? (body as BodyInit) : JSON.stringify(body),
   });
   const textBody = await res.text();
   const json = (res.headers.get('content-type') ?? '').includes('json');

@@ -108,7 +108,7 @@ export function MileageView() {
   }
 
   function exportCsv() {
-    const cols = ['Date', 'Vehicle', 'Odometer start', 'Odometer end', 'Miles', 'Type', 'Purpose', 'Contact', 'Client', 'Route', 'Driver', 'Rate', 'Value']
+    const cols = ['Date', 'Vehicle', 'Odometer start', 'Odometer end', 'Miles', 'Type', 'Purpose', 'Contact', 'Client', 'Mileage Description', 'Driver', 'Rate', 'Value']
     const driver = (id: string | null) => resources.find((r) => r.id === id)?.name ?? ''
     const rows = [...list].reverse().map((t) => [t.tripDate, vehName(t.vehicleId), t.odometerStart ?? '', t.odometerEnd ?? '', t.miles,
       KIND_LABEL[t.kind], t.purpose, t.contactName, t.clientName, t.route, driver(t.resourceId), rateFor(t.tripDate, t.kind), value(t).toFixed(2)])
@@ -261,9 +261,9 @@ export function MileageView() {
           </span>
         </div>
         <div className="scroll">
-          <table style={{ minWidth: 900 }}>
+          <table style={{ minWidth: 1240 }}>
             <thead>
-              <tr><th>Date</th><th>Purpose</th><th>Client</th><th>Vehicle</th><th className="n">Odometer</th><th className="n">Miles</th>
+              <tr><th>Date</th><th>Purpose</th><th>Client</th><th>Mileage Description</th><th>Vehicle</th><th className="n">Odometer</th><th className="n">Miles</th>
                 <th>Type</th><th className="n">Rate</th><th className="n">Value</th></tr>
             </thead>
             <tbody>
@@ -273,6 +273,7 @@ export function MileageView() {
                   <td className="num">{md(t.tripDate)}<span className="sub">{DAYS[(parse(t.tripDate).getDay() + 6) % 7]}</span></td>
                   <td>{t.purpose}<span className="sub">{t.contactName}</span></td>
                   <td>{t.clientName || '—'}</td>
+                  <td className="desc">{t.route || '—'}</td>
                   <td>{vehName(t.vehicleId)}</td>
                   <td className="n num" style={{ whiteSpace: 'nowrap' }}>{t.odometerStart != null ? `${odo(t.odometerStart)} → ${odo(t.odometerEnd)}` : '—'}</td>
                   <td className="n num">{fmi(t.miles)}</td>
@@ -280,7 +281,7 @@ export function MileageView() {
                   <td className="n num">{frate(rateFor(t.tripDate, t.kind))}</td>
                   <td className="n num">{fm2(value(t))}</td>
                 </tr>
-              )) : <tr><td colSpan={9} className="empty">No trips match these filters.</td></tr>}
+              )) : <tr><td colSpan={10} className="empty">No trips match these filters.</td></tr>}
             </tbody>
           </table>
         </div>

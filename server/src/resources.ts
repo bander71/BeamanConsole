@@ -78,7 +78,8 @@ const accounts: ResourceDef = {
   fields: {
     name: name(),
     aliases: textList().optional(),
-    type: z.enum(ACCOUNT_TYPES).nullable().optional(),
+    // An account can be several things at once, e.g. both a Client and a Vendor. Kept in the list's order.
+    types: z.array(z.enum(ACCOUNT_TYPES)).max(20).transform((t) => ACCOUNT_TYPES.filter((x) => t.includes(x))).optional(),
     category: text(100).optional(),
     phone: text(50).optional(),
     website: text().optional(),
@@ -91,7 +92,7 @@ const accounts: ResourceDef = {
     followUp: optionalDate(),
     dateAdded: optionalDate(),
   },
-  filters: { type: 'text', category: 'text' },
+  filters: { type: { inList: 'types' }, category: 'text' },
   search: ['name', "array_to_string(aliases, ' ')", 'keywords'],
   orderBy: 'lower(name)',
 };
@@ -120,6 +121,7 @@ const contacts: ResourceDef = {
     birthday: text(20).optional(),
     category: text(100).optional(),
     relationship: text(100).optional(),
+    referralPartner: flag().optional(),
     tags: textList().optional(),
     keywords: text(1000).optional(),
     notes: longText().optional(),
@@ -127,7 +129,7 @@ const contacts: ResourceDef = {
     followUp: optionalDate(),
     dateAdded: optionalDate(),
   },
-  filters: { accountId: 'uuid', category: 'text', kind: 'text' },
+  filters: { accountId: 'uuid', category: 'text', kind: 'text', referralPartner: 'bool' },
   search: ['name', 'first_name', 'last_name', 'company', "array_to_string(emails, ' ')", "array_to_string(tags, ' ')"],
   orderBy: 'lower(last_name), lower(first_name), lower(name)',
 };

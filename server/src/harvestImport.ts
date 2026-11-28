@@ -118,7 +118,7 @@ export async function importHarvest(client: pg.PoolClient, rows: HarvestRow[], a
   async function accountFor(name: string, type?: string) {
     const hit = accounts.find((a) => [a.name, ...a.aliases].some((n) => lc(n) === lc(name)));
     if (hit) return hit.id;
-    const { rows: [a] } = await client.query<{ id: string }>('INSERT INTO accounts (name, type) VALUES ($1, $2) RETURNING id', [name, type ?? null]);
+    const { rows: [a] } = await client.query<{ id: string }>('INSERT INTO accounts (name, types) VALUES ($1, $2) RETURNING id', [name, type ? [type] : []]);
     accounts.push({ id: a!.id, name, aliases: [] });
     report.created.accounts.push(name);
     return a!.id;

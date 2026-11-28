@@ -1,15 +1,14 @@
 import { useState } from 'react'
 import { ApiError } from '../../api/client.ts'
 import {
-  type BankDetails, PAYMENT_TERMS, TAX_FORMS, VENDOR_PAYMENT_METHODS, VENDOR_STATUSES, VENDOR_TYPES, type Vendor, type VendorInput,
+  type Account, type BankDetails, PAYMENT_TERMS, TAX_FORMS, VENDOR_CATEGORIES, VENDOR_PAYMENT_METHODS, VENDOR_STATUSES,
+  type VendorDetails, type VendorDetailsInput,
 } from '../../api/types.ts'
 import { useToast } from '../../components/toast-context.ts'
-import { fetchVendorSensitive, useVendorMutations, vendorLabel } from './data.ts'
+import { fetchVendorSensitive, useVendorDetailsMutations, vendorLabel } from './vendorData.ts'
 
 const TEXT = [
-  'legalName', 'displayName', 'contactName', 'email', 'phone', 'website',
-  'mailStreet', 'mailCity', 'mailState', 'mailPostalCode', 'mailCountry',
-  'remitStreet', 'remitCity', 'remitState', 'remitPostalCode', 'remitCountry', 'currency', 'notes',
+  'legalName', 'contactName', 'email', 'remitStreet', 'remitCity', 'remitState', 'remitPostalCode', 'remitCountry', 'currency',
 ] as const
 type TextField = (typeof TEXT)[number]
 
@@ -18,16 +17,16 @@ const NO_BANK: BankDetails = { bankName: '', accountHolder: '', accountType: 'Ch
 /** What happens to a saved secret on save: keep it, replace it with what's typed, or remove it. */
 type SecretMode = 'keep' | 'edit' | 'remove'
 
-/** Add or edit a vendor. Leave `vendor` out to create one. */
-export function VendorForm({ vendor, onDone }: { vendor?: Vendor; onDone: (saved?: Vendor) => void }) {
+/** Add or edit an account's vendor details. Leave `vendor` out for the first save. */
+export function VendorForm({ account, vendor, onDone }: { account: Account; vendor?: VendorDetails; onDone: () => void }) {
   const toast = useToast()
-  const { create, update } = useVendorMutations()
+  const { save: saveDetails } = useVendorDetailsMutations(account.id)
   const [v, setV] = useState<Record<TextField, string>>(() => {
     const start = Object.fromEntries(TEXT.map((f) => [f, vendor?.[f] ?? ''])) as Record<TextField, string>
-    if (!vendor) { start.mailCountry = 'United States'; start.currency = 'USD' }
+    if (!vendor) start.currency = 'USD'
     return start
   })
-  const [type, setType] = useState(vendor?.type ?? 'Supplier')
+  const [category, setCategory] = useState(vendor?.category ?? 'Supplier')
   const [status, setStatus] = useState(vendor?.status ?? 'Active')
   const [remitSame, setRemitSame] = useState(vendor?.remitSameAsMailing ?? true)
   const [is1099, setIs1099] = useState(vendor?.is1099 ?? false)
@@ -41,7 +40,7 @@ export function VendorForm({ vendor, onDone }: { vendor?: Vendor; onDone: (saved
   const [bankMode, setBankMode] = useState<SecretMode>('keep')
   const [bank, setBank] = useState<BankDetails>(NO_BANK)
   const [loadingSecret, setLoadingSecret] = useState(false)
-  const saving = create.isPending || update.isPending
+  const saving = saveDetails.isPending
 
   const bind = (f: TextField) => ({ value: v[f], onChange: (e: { target: { value: string } }) => setV({ ...v, [f]: e.target.value }) })
   const bindBank = (f: keyof BankDetails) => ({ value: bank[f], onChange: (e: { target: { value: string } }) => setBank({ ...bank, [f]: e.target.value }) })
@@ -54,7 +53,7 @@ export function VendorForm({ vendor, onDone }: { vendor?: Vendor; onDone: (saved
     }
     setLoadingSecret(true)
     try {
-      const s = await fetchVendorSensitive(vendor.id)
+      const s = await fetchVendorSensitive(account.id)
       if (which === 'tax') { setTaxId(s.taxId ?? ''); setTaxMode('edit') } else { setBank({ ...NO_BANK, ...s.bank }); setBankMode('edit') }
     } catch (e) {
       toast("Couldn't load the saved details. " + (e as Error).message)
@@ -64,17 +63,15 @@ export function VendorForm({ vendor, onDone }: { vendor?: Vendor; onDone: (saved
   }
 
   async function save() {
-    const legalName = v.legalName.trim()
-    if (!legalName) return toast('Enter the legal business name.')
     const email = v.email.trim()
     if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return toast(`“${email}” doesn't look like an email address.`)
     if (!/^[A-Za-z]{3}$/.test(v.currency.trim())) return toast('Currency is a 3-letter code, like USD.')
     if (taxForm && !taxFormReceived) return toast(`Enter the date the ${taxForm} was received.`)
     if (bankMode === 'edit' && !bank.accountNumber.trim() && !bank.iban.trim()) return toast('Enter the bank account number or IBAN, or cancel adding bank details.')
 
-    const body: VendorInput = {
+    const body: VendorDetailsInput = {
       ...Object.fromEntries(TEXT.map((f) => [f, v[f].trim()])),
-      legalName, type, status, remitSameAsMailing: remitSame, is1099, taxForm,
+      category, status, remitSameAsMailing: remitSame, is1099, taxForm,
       taxFormReceived: taxFormReceived || null, paymentTerms: terms, paymentMethod: method,
       currency: v.currency.trim().toUpperCase(),
     }
@@ -84,66 +81,55 @@ export function VendorForm({ vendor, onDone }: { vendor?: Vendor; onDone: (saved
     if (bankMode === 'edit') body.bank = bank
     if (bankMode === 'remove') body.bank = null
     try {
-      const saved = vendor ? await update.mutateAsync({ id: vendor.id, ...body }) : await create.mutateAsync(body)
-      toast('Vendor saved')
-      onDone(saved)
+      await saveDetails.mutateAsync(body)
+      toast('Vendor details saved')
+      onDone()
     } catch (e) {
-      if (e instanceof ApiError && e.status === 409) return toast(`A vendor named ${legalName} already exists.`)
       const details = e instanceof ApiError && Array.isArray(e.details) ? ' ' + e.details.map((d: { message: string }) => d.message).join('. ') : ''
-      toast(`Couldn't save the vendor. ${(e as Error).message}.${details}`)
+      toast(`Couldn't save the vendor details. ${(e as Error).message}.${details}`)
     }
   }
 
-  const address = (p: 'mail' | 'remit') => (
+  const remitAddress = (
     <>
-      <label className="lbl full">Street<input className="field" {...bind(`${p}Street`)} /></label>
-      <label className="lbl">City<input className="field" {...bind(`${p}City`)} /></label>
-      <label className="lbl">State / province<input className="field" {...bind(`${p}State`)} /></label>
-      <label className="lbl">Postal code<input className="field" {...bind(`${p}PostalCode`)} /></label>
-      <label className="lbl">Country<input className="field" {...bind(`${p}Country`)} /></label>
+      <label className="lbl full">Street<input className="field" {...bind('remitStreet')} /></label>
+      <label className="lbl">City<input className="field" {...bind('remitCity')} /></label>
+      <label className="lbl">State / province<input className="field" {...bind('remitState')} /></label>
+      <label className="lbl">Postal code<input className="field" {...bind('remitPostalCode')} /></label>
+      <label className="lbl">Country<input className="field" {...bind('remitCountry')} /></label>
     </>
   )
   const heading = (t: string) => <div className="lbl full vsec">{t}</div>
 
   return (
-    <>
-      <div className="panel-h">
-        <h2>{vendor ? `Edit ${vendor.legalName}` : 'New vendor'}</h2>
+    <div>
+      <div className="row" style={{ gap: 8 }}>
+        <h3 className="h3" style={{ margin: 0 }}>Vendor details</h3>
         {vendor && <span className="chip">{vendorLabel(vendor)}</span>}
         <span className="spacer" />
-        <button className="btn sm" onClick={() => onDone()} disabled={saving}>Cancel</button>
-        <button className="btn sm primary" onClick={save} disabled={saving || loadingSecret}>{saving ? 'Saving…' : 'Save'}</button>
+        <button className="btn sm" onClick={onDone} disabled={saving}>Cancel</button>
+        <button className="btn sm primary" onClick={save} disabled={saving || loadingSecret}>{saving ? 'Saving…' : 'Save vendor details'}</button>
       </div>
-      <form className="tform" onSubmit={(e) => { e.preventDefault(); save() }} autoComplete="off">
-        {heading('Vendor')}
-        <label className="lbl">Vendor ID<input className="field" value={vendor ? vendorLabel(vendor) : 'Assigned when saved'} disabled /></label>
-        <label className="lbl wide">Legal business name<input className="field" autoFocus {...bind('legalName')} /></label>
-        <label className="lbl wide">DBA / display name<input className="field" placeholder="If different" {...bind('displayName')} /></label>
-        <label className="lbl">Type
-          <select value={type} onChange={(e) => setType(e.target.value as typeof type)}>
-            {VENDOR_TYPES.map((t) => <option key={t}>{t}</option>)}
+      <form className="tform" style={{ padding: '10px 0 0' }} onSubmit={(e) => { e.preventDefault(); save() }} autoComplete="off">
+        <label className="lbl wide">Legal business name<input className="field" autoFocus placeholder={`If different from ${account.name}`} {...bind('legalName')} /></label>
+        <label className="lbl">Vendor category
+          <select value={category} onChange={(e) => setCategory(e.target.value as typeof category)}>
+            {VENDOR_CATEGORIES.map((t) => <option key={t}>{t}</option>)}
           </select>
         </label>
-        <label className="lbl">Status
+        <label className="lbl">Vendor status
           <select value={status} onChange={(e) => setStatus(e.target.value as typeof status)}>
             {VENDOR_STATUSES.map((t) => <option key={t}>{t}</option>)}
           </select>
         </label>
-
-        {heading('Contact')}
-        <label className="lbl wide">Primary contact<input className="field" {...bind('contactName')} /></label>
-        <label className="lbl">Email<input className="field" inputMode="email" {...bind('email')} /></label>
-        <label className="lbl">Phone<input className="field" inputMode="tel" {...bind('phone')} /></label>
-        <label className="lbl wide">Website (optional)<input className="field" placeholder="https://" {...bind('website')} /></label>
-
-        {heading('Mailing / ordering address')}
-        {address('mail')}
+        <label className="lbl wide">Vendor contact<input className="field" {...bind('contactName')} /></label>
+        <label className="lbl wide">Vendor email<input className="field" inputMode="email" {...bind('email')} /></label>
 
         {heading('Remit-to (payment) address')}
         <label className="lbl full check">
-          <input type="checkbox" checked={remitSame} onChange={(e) => setRemitSame(e.target.checked)} /> Same as the mailing address
+          <input type="checkbox" checked={remitSame} onChange={(e) => setRemitSame(e.target.checked)} /> Same as the account address
         </label>
-        {!remitSame && address('remit')}
+        {!remitSame && remitAddress}
 
         {heading('Tax and compliance')}
         <div className="lbl wide">Tax ID (EIN / TIN / VAT)
@@ -225,11 +211,8 @@ export function VendorForm({ vendor, onDone }: { vendor?: Vendor; onDone: (saved
             </div>
           </>
         )}
-
-        {heading('Notes')}
-        <label className="lbl full"><textarea className="field" rows={4} aria-label="Notes" {...bind('notes')} /></label>
         <button type="submit" hidden />
       </form>
-    </>
+    </div>
   )
 }

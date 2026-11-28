@@ -10,7 +10,7 @@ const row = (o: object) => ({ firstName: '', lastName: '', url: '', email: '', c
 let acme: any, ann: any, bob: any;
 
 beforeEach(async () => {
-  acme = await create('/accounts', { name: 'Acme', type: 'Client', aliases: ['Acme Corp'] });
+  acme = await create('/accounts', { name: 'Acme', types: ['Client'], aliases: ['Acme Corp'] });
   ann = await create('/contacts', { name: 'Ann Lee', firstName: 'Ann', lastName: 'Lee', title: 'CFO', emails: ['ann@x.com'] });
   bob = await create('/contacts', { name: 'Bob Ray', firstName: 'Bob', lastName: 'Ray', website: 'https://bob.example' });
   await create('/contacts', { name: 'Pat Kim', firstName: 'Pat', lastName: 'Kim' });

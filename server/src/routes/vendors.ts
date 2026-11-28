@@ -1,24 +1,30 @@
-// Vendors: the people and companies Beaman pays.
+// Vendor details: what Beaman needs to pay an account that has the Vendor type.
+// The account itself holds the name, phone, website, mailing address and notes.
 //
-//   GET    /vendors                 list (?q= search, ?status=, ?type=)
-//   GET    /vendors/:id             one vendor
-//   POST   /vendors                 create
-//   PATCH  /vendors/:id             change some fields
-//   DELETE /vendors/:id             delete
-//   GET    /vendors/:id/sensitive   the decrypted tax ID and bank details (needs Vendors "update"; logged)
+//   GET    /vendor-details                  every account's vendor details (for the Accounts list)
+//   GET    /accounts/:id/vendor             one account's, or null if none are saved
+//   PUT    /accounts/:id/vendor             save: send only what changes (the first save needs "create")
+//   DELETE /accounts/:id/vendor             remove the saved details (the account stays)
+//   GET    /accounts/:id/vendor/sensitive   the decrypted tax ID and bank details (needs "update"; logged)
+//
+// All of these go by the "Vendor details" permission area, not Accounts. Each
+// route checks it itself as well as the rules in auth/permissions.ts, because
+// those match the path exactly and Express also accepts other capitals and a
+// trailing slash.
 //
 // The tax ID and bank details are sent in as `taxId` and `bank`, encrypted
 // before they're saved (src/secrets.ts), and never included in the normal
 // responses: those carry only `taxIdLast4`, `hasBankDetails` and `bankSummary`.
-// On PATCH, leave them out to keep them, or send null to remove them.
+// Leave them out to keep them, or send null to remove them.
 
 import { type Request, Router } from 'express';
 import { z } from 'zod';
+import { requirePermission } from '../auth/session.ts';
 import { ident, pool, query, type Row, toSnake } from '../db.ts';
 import { HttpError, notFound } from '../errors.ts';
 import { decrypt, encrypt, last4 } from '../secrets.ts';
 
-export const VENDOR_TYPES = [
+export const VENDOR_CATEGORIES = [
   'Supplier', 'Contractor', 'Service provider', 'Professional services',
   'Software & subscriptions', 'Utility', 'Government / tax agency', 'Other',
 ] as const;
@@ -48,69 +54,53 @@ const bankSchema = z.strictObject({
 }).refine((b) => b.accountNumber || b.iban, 'Enter an account number or an IBAN');
 export type BankDetails = z.infer<typeof bankSchema>;
 
-/** Plain columns the API can write directly (camelCase; the column is its snake_case form). */
-const fields = {
-  legalName: z.string().trim().min(1, 'Enter the legal business name').max(200),
-  displayName: text(200).optional(),
-  type: z.enum(VENDOR_TYPES).optional(),
-  status: z.enum(VENDOR_STATUSES).optional(),
-  contactName: text(200).optional(),
-  email: z.union([z.email().max(320), z.literal('')]).optional(),
-  phone: text(50).optional(),
-  website: text().optional(),
-  mailStreet: text().optional(),
-  mailCity: text(100).optional(),
-  mailState: text(100).optional(),
-  mailPostalCode: text(20).optional(),
-  mailCountry: text(100).optional(),
-  remitSameAsMailing: z.boolean().optional(),
-  remitStreet: text().optional(),
-  remitCity: text(100).optional(),
-  remitState: text(100).optional(),
-  remitPostalCode: text(20).optional(),
-  remitCountry: text(100).optional(),
-  is1099: z.boolean().optional(),
-  taxForm: z.enum(TAX_FORMS).optional(),
-  taxFormReceived: z.iso.date().nullable().optional(),
-  paymentTerms: z.enum(PAYMENT_TERMS).optional(),
-  paymentMethod: z.enum(VENDOR_PAYMENT_METHODS).optional(),
-  currency: z.string().trim().toUpperCase().regex(/^[A-Z]{3}$/, 'Currency is a 3-letter code like USD').optional(),
-  notes: z.string().max(20_000).optional(),
-};
-const secretFields = {
-  taxId: z.string().trim().max(40).regex(/^[0-9A-Za-z -]*$/, 'Tax ID can only have letters, digits, spaces and dashes').nullable().optional(),
-  bank: bankSchema.nullable().optional(),
-};
-const createSchema = z.strictObject({ ...fields, ...secretFields });
-const updateSchema = z.strictObject({ ...fields, ...secretFields }).partial()
-  .refine((b) => Object.keys(b).length > 0, 'Send at least one field to change');
-
-const listQuery = z.object({
-  q: z.string().trim().max(200).optional(),
-  status: z.enum(VENDOR_STATUSES).optional(),
-  type: z.enum(VENDOR_TYPES).optional(),
-});
+/** Every field is optional: a new row takes the column defaults. */
+const saveSchema = z.strictObject({
+  legalName: text(200),
+  category: z.enum(VENDOR_CATEGORIES),
+  status: z.enum(VENDOR_STATUSES),
+  contactName: text(200),
+  email: z.union([z.email().max(320), z.literal('')]),
+  remitSameAsMailing: z.boolean(),
+  remitStreet: text(),
+  remitCity: text(100),
+  remitState: text(100),
+  remitPostalCode: text(20),
+  remitCountry: text(100),
+  is1099: z.boolean(),
+  taxForm: z.enum(TAX_FORMS),
+  taxFormReceived: z.iso.date().nullable(),
+  paymentTerms: z.enum(PAYMENT_TERMS),
+  paymentMethod: z.enum(VENDOR_PAYMENT_METHODS),
+  currency: z.string().trim().toUpperCase().regex(/^[A-Z]{3}$/, 'Currency is a 3-letter code like USD'),
+  taxId: z.string().trim().max(40).regex(/^[0-9A-Za-z -]*$/, 'Tax ID can only have letters, digits, spaces and dashes').nullable(),
+  bank: bankSchema.nullable(),
+}).partial();
 
 // Never send the encrypted columns out; add who created and last changed it.
 const SELECT = `
-  SELECT v.id, v.vendor_number, v.legal_name, v.display_name, v.type, v.status,
-         v.contact_name, v.email, v.phone, v.website,
-         v.mail_street, v.mail_city, v.mail_state, v.mail_postal_code, v.mail_country,
+  SELECT v.account_id, v.vendor_number, v.legal_name, v.category, v.status, v.contact_name, v.email,
          v.remit_same_as_mailing, v.remit_street, v.remit_city, v.remit_state, v.remit_postal_code, v.remit_country,
          v.tax_id_last4, (v.tax_id_encrypted IS NOT NULL) AS has_tax_id, v.is_1099, v.tax_form, v.tax_form_received,
          v.payment_terms, v.payment_method, v.currency,
          (v.bank_details_encrypted IS NOT NULL) AS has_bank_details, v.bank_summary,
-         v.notes, v.created_at, v.created_by, cu.name AS created_by_name, cu.email AS created_by_email,
+         v.created_at, v.created_by, cu.name AS created_by_name, cu.email AS created_by_email,
          v.updated_at, v.updated_by, uu.name AS updated_by_name, uu.email AS updated_by_email
-  FROM vendors v
+  FROM account_vendor_details v
   LEFT JOIN users cu ON cu.id = v.created_by
   LEFT JOIN users uu ON uu.id = v.updated_by`;
 
-const one = async (id: string) => (await query(`${SELECT} WHERE v.id = $1`, [id]))[0];
+const one = async (accountId: string) => (await query(`${SELECT} WHERE v.account_id = $1`, [accountId]))[0];
 const idParam = (raw: string) => {
-  if (!UUID.test(raw)) throw notFound('Vendor');
+  if (!UUID.test(raw)) throw notFound('Account');
   return raw;
 };
+
+async function findAccount(id: string) {
+  const [account] = await query('SELECT types FROM accounts WHERE id = $1', [id]);
+  if (!account) throw notFound('Account');
+  return account as { types: string[] };
+}
 
 /** Turns the body's taxId / bank into the encrypted columns. */
 function secretColumns(body: { taxId?: string | null; bank?: BankDetails | null }): Row {
@@ -128,42 +118,31 @@ function secretColumns(body: { taxId?: string | null; bank?: BankDetails | null 
   return out;
 }
 
-function columnsFor(body: Row) {
-  const keys = Object.keys(body);
-  // toSnake doesn't split before digits, so is1099 is named here.
-  return { cols: keys.map((k) => ident(k === 'is1099' ? 'is_1099' : toSnake(k))), values: keys.map((k) => body[k]) };
-}
+// toSnake doesn't split before digits, so is1099 is named here.
+const column = (k: string) => ident(k === 'is1099' ? 'is_1099' : toSnake(k));
 
 const userId = (req: Request) => req.auth?.user.id ?? null;
 
 export const vendorRoutes = Router();
 
-vendorRoutes.get('/vendors', async (req, res) => {
-  const { q, status, type } = listQuery.parse(req.query);
-  const where: string[] = [];
-  const values: unknown[] = [];
-  if (status) { values.push(status); where.push(`v.status = $${values.length}`); }
-  if (type) { values.push(type); where.push(`v.type = $${values.length}`); }
-  if (q) {
-    values.push('%' + q.replace(/[\\%_]/g, '\\$&') + '%');
-    const p = '$' + values.length;
-    where.push(`(v.legal_name ILIKE ${p} OR v.display_name ILIKE ${p} OR v.contact_name ILIKE ${p} OR v.email ILIKE ${p}
-      OR ('V-' || v.vendor_number) ILIKE ${p} OR v.mail_city ILIKE ${p} OR v.notes ILIKE ${p})`);
-  }
-  const rows = await query(`${SELECT} ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY lower(v.legal_name)`, values);
+vendorRoutes.get('/vendor-details', async (req, res) => {
+  requirePermission(req, 'vendors', 'read');
+  const rows = await query(`${SELECT} ORDER BY v.vendor_number`);
   res.json({ data: rows, total: rows.length, limit: rows.length, offset: 0 });
 });
 
-vendorRoutes.get('/vendors/:id', async (req, res) => {
-  const row = await one(idParam(req.params.id));
-  if (!row) throw notFound('Vendor');
-  res.json({ data: row });
+vendorRoutes.get('/accounts/:id/vendor', async (req, res) => {
+  requirePermission(req, 'vendors', 'read');
+  const id = idParam(req.params.id);
+  await findAccount(id);
+  res.json({ data: (await one(id)) ?? null });
 });
 
-vendorRoutes.get('/vendors/:id/sensitive', async (req, res) => {
+vendorRoutes.get('/accounts/:id/vendor/sensitive', async (req, res) => {
+  requirePermission(req, 'vendors', 'update');
   const id = idParam(req.params.id);
-  const [row] = await query('SELECT tax_id_encrypted, bank_details_encrypted FROM vendors WHERE id = $1', [id]);
-  if (!row) throw notFound('Vendor');
+  const [row] = await query('SELECT tax_id_encrypted, bank_details_encrypted FROM account_vendor_details WHERE account_id = $1', [id]);
+  if (!row) throw notFound('Vendor details');
   let taxId: string | null = null;
   let bank: BankDetails | null = null;
   try {
@@ -179,28 +158,37 @@ vendorRoutes.get('/vendors/:id/sensitive', async (req, res) => {
   res.set('Cache-Control', 'no-store').json({ data: { taxId, bank } });
 });
 
-vendorRoutes.post('/vendors', async (req, res) => {
-  const { taxId, bank, ...plain } = createSchema.parse(req.body ?? {});
-  const body: Row = { ...plain, ...secretColumns({ taxId, bank }), createdBy: userId(req), updatedBy: userId(req) };
-  const { cols, values } = columnsFor(body);
-  const [row] = await query(
-    `INSERT INTO vendors (${cols.join(', ')}) VALUES (${values.map((_, i) => '$' + (i + 1)).join(', ')}) RETURNING id`, values);
-  res.status(201).location(`/api/vendors/${row!.id}`).json({ data: await one(row!.id as string) });
-});
-
-vendorRoutes.patch('/vendors/:id', async (req, res) => {
+vendorRoutes.put('/accounts/:id/vendor', async (req, res) => {
+  requirePermission(req, 'vendors', 'update');
   const id = idParam(req.params.id);
-  const { taxId, bank, ...plain } = updateSchema.parse(req.body ?? {});
+  const { taxId, bank, ...plain } = saveSchema.parse(req.body ?? {});
+  const account = await findAccount(id);
+  const exists = !!(await one(id));
+  if (!exists) {
+    requirePermission(req, 'vendors', 'create');
+    if (!account.types.includes('Vendor')) throw new HttpError(409, "This account doesn't have the Vendor type");
+  }
   const body: Row = { ...plain, ...secretColumns({ taxId, bank }), updatedBy: userId(req) };
-  const { cols, values } = columnsFor(body);
-  const [row] = await query(
-    `UPDATE vendors SET ${cols.map((c, i) => `${c} = $${i + 2}`).join(', ')} WHERE id = $1 RETURNING id`, [id, ...values]);
-  if (!row) throw notFound('Vendor');
-  res.json({ data: await one(id) });
+  const insert: Row = { ...body, accountId: id, createdBy: userId(req) };
+  const keys = Object.keys(insert);
+  await query(
+    `INSERT INTO account_vendor_details (${keys.map(column).join(', ')}) VALUES (${keys.map((_, i) => '$' + (i + 1)).join(', ')})
+     ON CONFLICT (account_id) DO UPDATE SET ${Object.keys(body).map((k) => `${column(k)} = EXCLUDED.${column(k)}`).join(', ')}`,
+    keys.map((k) => insert[k]));
+  res.status(exists ? 200 : 201).json({ data: await one(id) });
 });
 
-vendorRoutes.delete('/vendors/:id', async (req, res) => {
-  const [row] = await query('DELETE FROM vendors WHERE id = $1 RETURNING id', [idParam(req.params.id)]);
-  if (!row) throw notFound('Vendor');
+vendorRoutes.delete('/accounts/:id/vendor', async (req, res) => {
+  requirePermission(req, 'vendors', 'delete');
+  const [row] = await query('DELETE FROM account_vendor_details WHERE account_id = $1 RETURNING account_id', [idParam(req.params.id)]);
+  if (!row) throw notFound('Vendor details');
   res.status(204).end();
+});
+
+// Deleting an account takes its saved tax and bank details with it, so that also
+// needs Delete on Vendor details. Otherwise the request goes on to the accounts routes.
+vendorRoutes.delete('/accounts/:id', async (req, _res, next) => {
+  const id = req.params.id;
+  if (UUID.test(id) && (await one(id))) requirePermission(req, 'vendors', 'delete');
+  next();
 });

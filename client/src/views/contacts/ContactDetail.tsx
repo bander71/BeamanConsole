@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router'
+import { useCan } from '../../api/auth.ts'
 import type { Account, Contact } from '../../api/types.ts'
 import { ActivityLog } from '../../components/ActivityLog.tsx'
 import { Field } from '../../components/Field.tsx'
@@ -8,6 +9,7 @@ import { useToast } from '../../components/toast-context.ts'
 import { fm, fmi, md, norm, parse, shortDate } from '../../lib/format.ts'
 import { stageClass } from '../../lib/stages.ts'
 import { ContactForm } from './ContactForm.tsx'
+import { ContactMerge } from './ContactMerge.tsx'
 import { contactInitials, isCompany, useContactMutations, useContactSummary } from './data.ts'
 
 export function ContactDetail({ contact: c, contacts, accounts, account }: {
@@ -18,12 +20,21 @@ export function ContactDetail({ contact: c, contacts, accounts, account }: {
 }) {
   const toast = useToast()
   const navigate = useNavigate()
+  const can = useCan()
   const [editing, setEditing] = useState(false)
+  const [merging, setMerging] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const summary = useContactSummary(c.id).data
   const { update, remove } = useContactMutations()
 
   if (editing) return <ContactForm contact={c} accounts={accounts} onDone={() => setEditing(false)} />
+  if (merging) {
+    return (
+      <ContactMerge contact={c} contacts={contacts} onCancel={() => setMerging(false)}
+        // When the other record is the one kept, go to it; this one no longer exists.
+        onMerged={(kept) => { setMerging(false); if (kept.id !== c.id) navigate('/contacts/' + kept.id) }} />
+    )
+  }
 
   const setFollowUp = (value: string | null) =>
     update.mutate({ id: c.id, followUp: value }, {
@@ -55,14 +66,18 @@ export function ContactDetail({ contact: c, contacts, accounts, account }: {
           <div className="row" style={{ gap: 6, marginTop: 6 }}>
             {account && (
               <button className="btn sm" onClick={() => navigate('/accounts/' + account.id)}>
-                {account.type === 'Client' ? 'Client' : 'Account'}: {account.name} ›
+                {account.types.includes('Client') ? 'Client' : 'Account'}: {account.name} ›
               </button>
             )}
             {c.relationship && <span className="chip">{c.relationship}</span>}
+            {c.referralPartner && <span className="chip">Referral Partner</span>}
             {c.tags.map((t) => <span className="chip" key={t}>{t}</span>)}
             {c.source && <span className="chip">From {c.source}</span>}
           </div>
         </div>
+        {can('contacts', 'update') && can('contacts', 'delete') && (
+          <button className="btn sm" onClick={() => setMerging(true)}>Merge</button>
+        )}
         <button className="btn sm" onClick={() => setEditing(true)}>Edit</button>
       </div>
 

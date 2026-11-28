@@ -30,6 +30,8 @@ export interface BudgetProject {
   startDate: string | null
   endDate: string | null
   internal: boolean
+  /** At least one task is active. */
+  active: boolean
   tasks: BudgetTask[]
   totals: {
     budgetHours: number

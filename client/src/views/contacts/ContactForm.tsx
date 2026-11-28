@@ -31,6 +31,7 @@ export function ContactForm({ contact, accounts, onDone }: { contact?: Contact; 
   const { create, update } = useContactMutations()
   const [kind, setKind] = useState(contact?.kind === 'company' ? 'company' : 'person')
   const [relationship, setRelationship] = useState(contact?.relationship ?? '')
+  const [referralPartner, setReferralPartner] = useState(contact?.referralPartner ?? false)
   const [v, setV] = useState(() => initialValues(contact))
   const saving = create.isPending || update.isPending
   const set = (k: string, value: string) => setV((old) => ({ ...old, [k]: value }))
@@ -51,7 +52,7 @@ export function ContactForm({ contact, accounts, onDone }: { contact?: Contact; 
       mobile: g('mobile'), businessPhone: g('businessPhone'), homePhone: g('homePhone'), otherPhone: g('otherPhone'),
       businessAddress: g('businessAddress'), homeAddress: g('homeAddress'), website: g('website'), birthday: g('birthday'),
       keywords: g('keywords'), tags: g('tags').split(',').map((t) => t.trim()).filter(Boolean), source: g('source'),
-      relationship, notes: (v.notes ?? '').trim(), accountId: account?.id ?? null,
+      relationship, referralPartner, notes: (v.notes ?? '').trim(), accountId: account?.id ?? null,
     }
     try {
       const saved = contact
@@ -85,6 +86,10 @@ export function ContactForm({ contact, accounts, onDone }: { contact?: Contact; 
             {RELATIONSHIPS.map((r) => <option key={r}>{r}</option>)}
             {relationship && !(RELATIONSHIPS as readonly string[]).includes(relationship) && <option>{relationship}</option>}
           </select>
+        </label>
+        <label className="check">
+          <input type="checkbox" checked={referralPartner} onChange={(e) => setReferralPartner(e.target.checked)} />
+          Referral Partner
         </label>
         {FIELDS.map(([k, label, wide], i) => (
           <label key={k} className={'lbl' + (wide ? ' wide' : '')}>{label}

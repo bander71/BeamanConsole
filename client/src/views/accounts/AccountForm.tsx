@@ -18,7 +18,7 @@ export function AccountForm({ account, accounts, onDone }: {
   const { create, update } = useAccountMutations()
   const [v, setV] = useState<Record<Field, string>>(() =>
     Object.fromEntries(FIELDS.map((f) => [f, account?.[f] ?? ''])) as Record<Field, string>)
-  const [type, setType] = useState<AccountType | ''>(account?.type ?? '')
+  const [types, setTypes] = useState<AccountType[]>(account?.types ?? [])
   const [aliases, setAliases] = useState((account?.aliases ?? []).join(', '))
   const saving = create.isPending || update.isPending
 
@@ -42,7 +42,7 @@ export function AccountForm({ account, accounts, onDone }: {
     const body: AccountInput = {
       ...Object.fromEntries(FIELDS.map((f) => [f, v[f].trim()])),
       name,
-      type: type || null,
+      types,
       aliases: list,
     }
     try {
@@ -66,12 +66,16 @@ export function AccountForm({ account, accounts, onDone }: {
       </div>
       <form className="tform" onSubmit={(e) => { e.preventDefault(); save() }}>
         <label className="lbl wide">Name<input className="field" autoFocus {...bind('name')} /></label>
-        <label className="lbl">Type
-          <select value={type} onChange={(e) => setType(e.target.value as AccountType | '')}>
-            <option value="">Not set</option>
-            {ACCOUNT_TYPES.map((t) => <option key={t}>{t}</option>)}
-          </select>
-        </label>
+        <fieldset className="full checks">
+          <legend>Type (pick all that apply)</legend>
+          {ACCOUNT_TYPES.map((t) => (
+            <label key={t}>
+              <input type="checkbox" checked={types.includes(t)}
+                onChange={(e) => setTypes(ACCOUNT_TYPES.filter((x) => (x === t ? e.target.checked : types.includes(x))))} />
+              {t}
+            </label>
+          ))}
+        </fieldset>
         <label className="lbl">Phone<input className="field" {...bind('phone')} /></label>
         <label className="lbl">Website<input className="field" {...bind('website')} /></label>
         <label className="lbl wide">Address<input className="field" {...bind('address')} /></label>

@@ -6,6 +6,8 @@ import { fh2, fm, initials, today } from '../../lib/format.ts'
 import { AccountDetail } from './AccountDetail.tsx'
 import { AccountForm } from './AccountForm.tsx'
 import { useAccounts, useAccountStats } from './data.ts'
+import { useVendorDetails, vendorLabel } from './vendorData.ts'
+import { VendorStatusPill } from './VendorStatusPill.tsx'
 
 type Sort = 'name' | 'type' | 'billing' | 'people' | 'touch'
 const SORTS: [Sort, string][] = [
@@ -26,6 +28,7 @@ export function AccountsView() {
   const navigate = useNavigate()
   const accountsQ = useAccounts()
   const statsQ = useAccountStats()
+  const vendorDetails = useVendorDetails().data
   const [q, setQ] = useState('')
   const [type, setType] = useState('')
   const [sort, setSort] = useState<Sort>('name')
@@ -39,27 +42,30 @@ export function AccountsView() {
 
   const counts = useMemo(() => {
     const c: Record<string, number> = {}
-    for (const a of accounts) c[a.type ?? 'none'] = (c[a.type ?? 'none'] ?? 0) + 1
+    for (const a of accounts) for (const t of a.types.length ? a.types : ['none']) c[t] = (c[t] ?? 0) + 1
     return c
   }, [accounts])
   const due = accounts.filter(isDue).length
-  const clientBillings = accounts.filter((a) => a.type === 'Client').reduce((s, a) => s + statFor(a).valueYear, 0)
+  const clientBillings = accounts.filter((a) => a.types.includes('Client')).reduce((s, a) => s + statFor(a).valueYear, 0)
 
   const list = useMemo(() => {
     const statFor = (a: Account) => stats?.get(a.id) ?? NO_STATS
     const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean)
     const L = accounts.filter((a) => {
-      if (type === 'none' && a.type) return false
+      if (type === 'none' && a.types.length) return false
       if (type === 'followup' && !(a.followUp && a.followUp <= td)) return false
-      if (type && type !== 'none' && type !== 'followup' && a.type !== type) return false
+      if (type && type !== 'none' && type !== 'followup' && !(a.types as string[]).includes(type)) return false
       if (words.length) {
-        const hay = [a.name, a.aliases.join(' '), a.type, a.keywords, a.category, a.notes, a.website, a.phone, a.address].join(' ').toLowerCase()
+        const v = vendorDetails?.get(a.id)
+        const hay = [a.name, a.aliases.join(' '), a.types.join(' '), a.keywords, a.category, a.notes, a.website, a.phone, a.address,
+          v ? [vendorLabel(v), v.legalName, v.category, v.contactName, v.email].join(' ') : ''].join(' ').toLowerCase()
         if (!words.every((w) => hay.includes(w))) return false
       }
       return true
     })
     const byName = (x: Account, y: Account) => x.name.localeCompare(y.name)
-    const typeRank = (a: Account) => (a.type ? ACCOUNT_TYPES.indexOf(a.type) : 99)
+    // By the first type the account has, in the list's order.
+    const typeRank = (a: Account) => (a.types[0] ? ACCOUNT_TYPES.indexOf(a.types[0]) : 99)
     const sorters: Record<Sort, (x: Account, y: Account) => number> = {
       name: byName,
       type: (x, y) => typeRank(x) - typeRank(y) || byName(x, y),
@@ -68,16 +74,22 @@ export function AccountsView() {
       touch: (x, y) => (statFor(y).lastActivity ?? '').localeCompare(statFor(x).lastActivity ?? '') || byName(x, y),
     }
     return L.sort(sorters[sort])
-  }, [accounts, stats, q, type, sort, td])
+  }, [accounts, stats, vendorDetails, q, type, sort, td])
 
   const selected = accounts.find((a) => a.id === selectedId)
 
+  // Shown in place of the usual figures while the list is narrowed to vendors.
+  const vendors = accounts.filter((a) => a.types.includes('Vendor'))
+  const vendorRows = vendors.map((a) => vendorDetails?.get(a.id))
+  const open1099 = vendorRows.filter((v) => v?.is1099 && v.status !== 'Inactive')
+  const vendorFigure = (n: number) => (vendorDetails ? n : '—')
+
   function exportCsv() {
-    const cols = ['Name', 'Type', 'Phone', 'Website', 'Address', 'Keywords', 'Category', 'Also Matches', 'People', 'Hours This Year',
+    const cols = ['Name', 'Types', 'Phone', 'Website', 'Address', 'Keywords', 'Category', 'Also Matches', 'People', 'Hours This Year',
       'Billing Value This Year', 'Miles This Year', 'Last Activity', 'Next Follow-up', 'Notes', 'Source', 'Date Added']
     const rows = list.map((a) => {
       const s = statFor(a)
-      return [a.name, a.type ?? '', a.phone, a.website, a.address, a.keywords, a.category, a.aliases.join('; '), s.people,
+      return [a.name, a.types.join('; '), a.phone, a.website, a.address, a.keywords, a.category, a.aliases.join('; '), s.people,
         s.hoursYear.toFixed(2), s.valueYear.toFixed(2), s.milesYear.toFixed(1), s.lastActivity ?? '', a.followUp ?? '', a.notes, a.source, a.dateAdded ?? '']
     })
     downloadCsv(`beaman-accounts_${td}.csv`, cols, rows)
@@ -100,13 +112,18 @@ export function AccountsView() {
 
       <section className="panel">
         <div className="stats" style={{ borderTop: 0 }}>
-          {([
+          {(type === 'Vendor' ? [
+            ['Vendors', vendors.length],
+            ['On hold', vendorFigure(vendorRows.filter((v) => v?.status === 'On hold').length)],
+            ['1099 eligible', vendorFigure(open1099.length)],
+            ['1099 missing W-9', vendorFigure(open1099.filter((v) => !v?.taxForm).length)],
+          ] : [
             ['Accounts', accounts.length],
             ['Clients', counts.Client ?? 0],
             ['Client billings this year', stats ? fm(clientBillings) : '…'],
             ['Follow-ups due', due],
             ['Not yet classified', counts.none ?? 0],
-          ] as const).map(([k, v]) => (
+          ]).map(([k, v]) => (
             <div className="stat" key={k}><div className="k">{k}</div><div className="v">{v}</div></div>
           ))}
         </div>
@@ -132,6 +149,7 @@ export function AccountsView() {
           <div className="clist">
             {list.length ? list.map((a) => {
               const s = statFor(a)
+              const v = a.types.includes('Vendor') ? vendorDetails?.get(a.id) : undefined
               const bits = [
                 s.people ? `${s.people} ${s.people === 1 ? 'person' : 'people'}` : '',
                 s.valueYear ? fm(s.valueYear) + ' this year' : s.hoursYear ? fh2(s.hoursYear) + ' h this year' : '',
@@ -146,7 +164,9 @@ export function AccountsView() {
                   </span>
                   <span className="cchips">
                     {isDue(a) && <span className="pill st-submitted">Follow up</span>}
-                    {a.type && <span className={'chip' + (a.type === 'Client' ? ' bill' : '')}>{a.type}</span>}
+                    {v?.is1099 && <span className="chip">1099</span>}
+                    {v && v.status !== 'Active' && <VendorStatusPill status={v.status} />}
+                    {a.types.map((t) => <span className={'chip' + (t === 'Client' ? ' bill' : '')} key={t}>{t}</span>)}
                   </span>
                 </button>
               )

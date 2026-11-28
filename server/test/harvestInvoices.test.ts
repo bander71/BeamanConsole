@@ -83,7 +83,7 @@ describe('reading invoice text', () => {
 describe('importing', () => {
   let acme: any;
   beforeEach(async () => {
-    acme = await create('/accounts', { name: 'Acme', type: 'Client', aliases: ['Acme Corporation'] });
+    acme = await create('/accounts', { name: 'Acme', types: ['Client'], aliases: ['Acme Corporation'] });
   });
 
   async function run(invoices: Parameters<typeof importHarvestInvoices>[1], apply: boolean) {

@@ -72,7 +72,7 @@ export function TripForm({ trip, trips, vehicles, rates, accounts, contacts, res
 
   // Client choices: client accounts, plus any account already used on a trip.
   const usedAccounts = new Set(trips.map((t) => t.accountId).filter(Boolean))
-  const clientOptions = accounts.filter((a) => a.type === 'Client' || usedAccounts.has(a.id) || a.id === init.accountId)
+  const clientOptions = accounts.filter((a) => a.types.includes('Client') || usedAccounts.has(a.id) || a.id === init.accountId)
     .sort((a, b) => a.name.localeCompare(b.name))
   const people = contacts.filter((c) => c.kind !== 'company')
 
@@ -206,7 +206,7 @@ export function TripForm({ trip, trips, vehicles, rates, accounts, contacts, res
             {resources.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
           </select>
         </label>
-        <label className="lbl full">Route
+        <label className="lbl full">Mileage Description
           <input className="field" value={route} onChange={(e) => setRoute(e.target.value)}
             placeholder="Home to McElroy's Inc., 3310 SW Topeka Blvd, Topeka, KS 66611 and home (66.8 × 2)" />
         </label>

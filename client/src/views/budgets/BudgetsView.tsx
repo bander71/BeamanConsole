@@ -1,4 +1,4 @@
-import { Fragment } from 'react'
+import { Fragment, useState } from 'react'
 import { fh2, fm, pct, shortDate } from '../../lib/format.ts'
 import { useBudgets, type BudgetTask } from './data.ts'
 
@@ -24,7 +24,10 @@ function Burn({ t }: { t: BudgetTask }) {
 /** Read-only budget vs actual hours, value, cost and margin per project and task. */
 export function BudgetsView() {
   const q = useBudgets()
-  const projects = q.data ?? []
+  const [status, setStatus] = useState<'active' | 'inactive' | 'all'>('active')
+  const all = q.data ?? []
+  const activeCount = all.filter((p) => p.active).length
+  const projects = all.filter((p) => status === 'all' || p.active === (status === 'active'))
 
   return (
     <>
@@ -34,8 +37,15 @@ export function BudgetsView() {
       </div>
       <p className="note">
         Actual hours include every timesheet line, at any status. Value for T&amp;M tasks is actual hours × bill rate. For Flat Fee tasks it is the
-        fixed contract value (budgeted hours × bill rate), so overruns show up as lower margin. Cost is actual hours × 1099 rate.
+        fixed contract value (budgeted hours × bill rate), so overruns show up as lower margin. Cost is actual hours × 1099 rate. A project is inactive once all of its tasks are turned off in Setup.
       </p>
+      <div className="row">
+        <select value={status} onChange={(e) => setStatus(e.target.value as typeof status)} aria-label="Project status">
+          <option value="active">Active projects ({activeCount})</option>
+          <option value="inactive">Inactive projects ({all.length - activeCount})</option>
+          <option value="all">All projects ({all.length})</option>
+        </select>
+      </div>
       <section className="panel">
         <div className="scroll">
           <table style={{ minWidth: 1080 }}>
@@ -72,7 +82,7 @@ export function BudgetsView() {
               {q.isSuccess && !projects.length && (
                 <tr>
                   <td colSpan={11} className="note">
-                    No tasks yet. Add projects and tasks in Setup.
+                    {all.length ? `No ${status} projects.` : 'No tasks yet. Add projects and tasks in Setup.'}
                   </td>
                 </tr>
               )}
@@ -84,6 +94,7 @@ export function BudgetsView() {
                     <tr className="grp">
                       <td colSpan={4}>
                         {p.name}{' '}
+                        {!p.active && <><span className="chip">Inactive</span>{' '}</>}
                         <span className="sub">
                           {p.code} · {p.type ?? ''}
                           {p.startDate && ` · started ${shortDate(p.startDate)}`}

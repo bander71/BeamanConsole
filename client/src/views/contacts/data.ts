@@ -44,6 +44,21 @@ export function useContactMutations() {
       mutationFn: async ({ id, ...body }: ContactInput & { id: string }) => (await api.patch<One<Contact>>(`/contacts/${id}`, body)).data,
       onSuccess: (c) => { setOne(c); refresh() },
     }),
+    merge: useMutation({
+      mutationFn: async ({ keepId, fromId }: { keepId: string; fromId: string }) =>
+        (await api.post<One<Contact>>(`/contacts/${keepId}/merge`, { fromId })).data,
+      onSuccess: (c, { fromId }) => {
+        qc.removeQueries({ queryKey: keys.summary(fromId), exact: true })
+        qc.removeQueries({ queryKey: activitiesKey({ contactId: fromId }), exact: true })
+        qc.setQueryData<Contact[]>(keys.contacts, (list) => list?.filter((x) => x.id !== fromId))
+        setOne(c)
+        refresh()
+        // Notes, trips and opportunity links moved to the kept contact.
+        for (const key of [activitiesKey({ contactId: c.id }), ['trips'], ['opportunities'], ['opportunity-contacts']]) {
+          qc.invalidateQueries({ queryKey: key })
+        }
+      },
+    }),
     remove: useMutation({
       mutationFn: (id: string) => api.del(`/contacts/${id}`),
       onSuccess: (_, id) => {
