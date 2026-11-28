@@ -63,6 +63,18 @@ export interface PnlMonthly {
   months: { month: number; income: number; expenses: number; net: number }[]
 }
 
+/** One timesheet entry behind the accrual-basis contractor expense. */
+export interface ContractorTime {
+  timeEntryId: string
+  workDate: string
+  resourceName: string
+  projectCode: string
+  taskName: string
+  hours: number
+  costRate: number
+  cost: number
+}
+
 type BucketKey = 'current' | 'days1to30' | 'days31to60' | 'days61to90' | 'over90'
 export type Aging = Record<BucketKey, number> & { total: number }
 export interface Receivables {
@@ -87,6 +99,9 @@ export const usePnl = (from: string, to: string, basis: Basis) =>
 
 export const usePnlMonthly = (year: number, basis: Basis) =>
   useQuery({ queryKey: ['reports', 'pnlMonthly', year, basis], queryFn: () => data<PnlMonthly>('/reports/pnl/monthly' + qs({ year, basis })), ...fresh })
+
+export const useContractorTime = (from: string, to: string) =>
+  useQuery({ queryKey: ['reports', 'pnlContractorTime', from, to], queryFn: () => data<ContractorTime[]>('/reports/pnl/contractor-time' + qs({ from, to })), ...fresh })
 
 export const useReceivables = () =>
   useQuery({ queryKey: ['reports', 'receivables'], queryFn: () => data<Receivables>('/reports/receivables'), ...fresh })

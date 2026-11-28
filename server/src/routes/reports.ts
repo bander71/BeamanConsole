@@ -266,6 +266,19 @@ reportRoutes.get('/reports/pnl/monthly', async (req, res) => {
   res.json({ data: { year: y, basis: b, months } });
 });
 
+// GET /reports/pnl/contractor-time?from=&to=
+// The timesheet hours behind the accrual-basis 'Contractors (1099)' expense.
+reportRoutes.get('/reports/pnl/contractor-time', async (req, res) => {
+  const { from, to } = period.parse(req.query);
+  const { rows } = await pool.query(
+    `SELECT time_entry_id, work_date, resource_name, project_code, task_name, hours, cost_rate,
+            hours * cost_rate AS cost
+     FROM time_detail
+     WHERE contractor AND work_date BETWEEN $1 AND $2 AND hours * cost_rate <> 0
+     ORDER BY work_date DESC, resource_name, project_code, task_name`, [from, to]);
+  res.json({ data: rows.map((row) => ({ ...camelRow(row), cost: round2(row.cost) })) });
+});
+
 // ---- receivables aging ------------------------------------------------------------------------
 // GET /reports/receivables?asOf=
 // Open balances by client and by days past due.

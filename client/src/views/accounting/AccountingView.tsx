@@ -10,6 +10,7 @@ import {
   ATTACHMENT_ACCEPT, ATTACHMENT_MAX_MB, attachmentUrl, CONTRACTORS, EXP_CATS, INC_CATS, METHODS, useContractors, useLedger, useLedgerMutation, usePayments, usePnl, usePnlMonthly, useReceivables,
   type Basis, type LedgerEntry,
 } from './data.ts'
+import { ExpenseCategory } from './ExpenseCategory.tsx'
 
 const RANGES: Range[] = ['month', 'lastmonth', 'q1', 'q2', 'q3', 'q4', 'ytd', 'lastyear', 'all', 'custom']
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
@@ -176,7 +177,7 @@ export function AccountingView() {
           <div className="panel-h">
             <h2>Profit and loss</h2>
             <span className="note">
-              {all ? 'All dates' : `${shortDate(from)} – ${shortDate(to)}`} · {basis} basis
+              {all ? 'All dates' : `${shortDate(from)} – ${shortDate(to)}`} · {basis} basis · select an expense to see its items
             </span>
           </div>
           <div className="scroll">
@@ -213,13 +214,18 @@ export function AccountingView() {
                   <td className="n" />
                 </tr>
                 {P?.expenses.map((x) => (
-                  <tr key={x.category}>
-                    <td style={{ paddingLeft: 22 }}>
-                      {x.category}
-                      {x.category === CONTRACTORS && basis === 'accrual' && <span className="sub">From timesheet hours × 1099 rates</span>}
-                    </td>
-                    <td className="n num">{fm2(x.amount)}</td>
-                  </tr>
+                  <ExpenseCategory
+                    key={x.category}
+                    category={x.category}
+                    amount={x.amount}
+                    from={from}
+                    to={to}
+                    fromTime={x.category === CONTRACTORS && basis === 'accrual'}
+                    entries={ledgerQ.data?.filter((e) => e.type === 'expense' && e.category === x.category)}
+                    error={ledgerQ.error}
+                    payeeOf={(e) => e.payee || resourceName(e.resourceId)}
+                    onEdit={(entry) => openTx({ type: 'expense', entry })}
+                  />
                 ))}
                 {P && !P.expenses.length && (
                   <tr>

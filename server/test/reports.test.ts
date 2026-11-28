@@ -292,3 +292,18 @@ describe('mileage', () => {
     assert.deepEqual(empty.totals, { trips: 0, miles: 0, value: 0 });
   });
 });
+
+describe('pnl contractor time', () => {
+  test('lists the timesheet hours behind the accrual contractor expense', async () => {
+    const { data } = (await api('GET', `/reports/pnl/contractor-time?${NOV}`)).body;
+    assert.deepEqual(data.map((t: any) => [t.workDate, t.resourceName, t.projectCode, t.hours, t.costRate, t.cost]), [
+      ['2026-11-04', 'Carl', 'ACMEFF', 4, 100, 400],
+      ['2026-11-03', 'Carl', 'ACMEFF', 4, 100, 400],
+      ['2026-11-02', 'Carl', 'ACMEFF', 4, 100, 400],
+      ['2026-11-02', 'Carl', 'BETA', 2, 60, 120],
+    ]);
+    const pnl = (await api('GET', `/reports/pnl?${NOV}&basis=accrual`)).body.data;
+    const line = pnl.expenses.find((e: any) => e.category === 'Contractors (1099)');
+    assert.equal(data.reduce((s: number, t: any) => s + t.cost, 0), line.amount, 'items add up to the P&L line');
+  });
+});

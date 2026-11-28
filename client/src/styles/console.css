@@ -141,6 +141,9 @@ input.memo:focus{border-color:var(--accent);outline:none;background:var(--surfac
 .kb{background:var(--accent)}
 .kc{background:var(--good)}
 tr.click{cursor:pointer}
+button.disclose{display:inline-flex;gap:6px;padding:0;border:0;background:none;font:inherit;color:inherit;text-align:left;cursor:pointer}
+tr.item td{font-size:12.5px;background:var(--accent-soft)}
+tr.item td:first-child{padding-left:40px!important}
 tr.sel td{background:var(--accent-soft)!important}
 .cwrap{display:grid;grid-template-columns:minmax(260px,360px) 1fr;gap:18px;align-items:start}
 .cwrap>*{min-width:0}

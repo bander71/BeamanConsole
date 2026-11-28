@@ -292,6 +292,7 @@ These are read-only, and the math matches the prototype's screens. Periods are `
 | `GET /reports/time?from=&to=&groupBy=` | Hours, billable hours, utilization, billing value, contractor cost, margin and margin %, grouped by `client` (default), `project`, `resource` or `task`, plus totals |
 | `GET /reports/time/entries?from=&to=&limit=&offset=` | The day-lines behind that report, newest first, with value, cost, timesheet status and whether each has been billed |
 | `GET /reports/pnl?from=&to=&basis=` | Profit and loss with income and expense lines, totals, net and net margin, plus the mileage deduction for the period. See bases below |
+| `GET /reports/pnl/contractor-time?from=&to=` | The contractor timesheet entries (hours × cost rate) behind the accrual basis's `Contractors (1099)` expense |
 | `GET /reports/pnl/monthly?year=&basis=` | Income, expenses and net for each month of a year |
 | `GET /reports/receivables?asOf=` | Open invoice balances by client and by days past due: Current, 1–30, 31–60, 61–90, Over 90 |
 | `GET /reports/contractors?year=` | Each 1099 contractor: hours, cost and payments in the year, what's still owed (all time), and whether a 1099-NEC is needed (paid $2,000 or more in the year) |
