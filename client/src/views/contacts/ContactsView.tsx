@@ -39,6 +39,7 @@ export function ContactsView() {
   const contacts = contactsQ.data ?? NO_CONTACTS
   const accountFor = useMemo(() => accountMatcher(accounts ?? []), [accounts])
   const accountById = useMemo(() => new Map((accounts ?? []).map((a) => [a.id, a])), [accounts])
+  const explicitAccount = (c: Contact) => (c.accountId ? accountById.get(c.accountId) : undefined)
   const linkedAccount = useMemo(
     () => (c: Contact) => (c.accountId ? accountById.get(c.accountId) : undefined) ?? accountFor(companyOf(c)),
     [accountById, accountFor],
@@ -170,7 +171,8 @@ export function ContactsView() {
           {creating ? (
             <ContactForm accounts={accounts ?? []} onDone={(saved) => { setCreating(false); if (saved) navigate('/contacts/' + saved.id) }} />
           ) : selected ? (
-            <ContactDetail key={selected.id} contact={selected} contacts={contacts} accounts={accounts ?? []} account={linkedAccount(selected)} />
+            <ContactDetail key={selected.id} contact={selected} contacts={contacts} accounts={accounts ?? []} account={explicitAccount(selected)}
+              suggested={explicitAccount(selected) ? undefined : accountFor(companyOf(selected))} />
           ) : (
             <div className="empty">
               <h2>{selectedId ? 'Contact not found' : 'Pick a contact'}</h2>

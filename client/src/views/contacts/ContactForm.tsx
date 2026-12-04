@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { RELATIONSHIPS, type Account, type Contact, type ContactInput } from '../../api/types.ts'
 import { useToast } from '../../components/toast-context.ts'
-import { today } from '../../lib/format.ts'
+import { norm, today } from '../../lib/format.ts'
 import { accountMatcher, useContactMutations } from './data.ts'
 
 // Same fields and order as the prototype's contact form. `wide` fields take two columns.
@@ -46,13 +46,18 @@ export function ContactForm({ contact, accounts, onDone }: { contact?: Contact; 
     if (bad) return toast(`“${bad}” doesn't look like an email address.`)
 
     // Link to the account the company name points to (by name or alias), as the prototype does.
-    const account = accountMatcher(accounts)(kind === 'company' ? name : company)
+    // When editing and the company is unchanged, keep the account link as it is: it may have been set by hand.
+    const companyKey = kind === 'company' ? name : company
+    const before = contact && (contact.kind === 'company' ? contact.name : contact.company)
+    const accountId = contact && norm(before ?? '') === norm(companyKey)
+      ? contact.accountId
+      : accountMatcher(accounts)(companyKey)?.id ?? null
     const body: ContactInput = {
       kind, name, firstName: first, lastName: last, nickname: g('nickname'), company, title: g('title'), emails,
       mobile: g('mobile'), businessPhone: g('businessPhone'), homePhone: g('homePhone'), otherPhone: g('otherPhone'),
       businessAddress: g('businessAddress'), homeAddress: g('homeAddress'), website: g('website'), birthday: g('birthday'),
       keywords: g('keywords'), tags: g('tags').split(',').map((t) => t.trim()).filter(Boolean), source: g('source'),
-      relationship, referralPartner, notes: (v.notes ?? '').trim(), accountId: account?.id ?? null,
+      relationship, referralPartner, notes: (v.notes ?? '').trim(), accountId,
     }
     try {
       const saved = contact

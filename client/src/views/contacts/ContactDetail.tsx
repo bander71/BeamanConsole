@@ -5,6 +5,7 @@ import type { Account, Contact } from '../../api/types.ts'
 import { ActivityLog } from '../../components/ActivityLog.tsx'
 import { Field } from '../../components/Field.tsx'
 import { FollowUp } from '../../components/FollowUp.tsx'
+import { LinkPicker } from '../../components/LinkPicker.tsx'
 import { useToast } from '../../components/toast-context.ts'
 import { fm, fmi, md, norm, parse, shortDate } from '../../lib/format.ts'
 import { stageClass } from '../../lib/stages.ts'
@@ -12,11 +13,14 @@ import { ContactForm } from './ContactForm.tsx'
 import { ContactMerge } from './ContactMerge.tsx'
 import { contactInitials, isCompany, useContactMutations, useContactSummary } from './data.ts'
 
-export function ContactDetail({ contact: c, contacts, accounts, account }: {
+export function ContactDetail({ contact: c, contacts, accounts, account, suggested }: {
   contact: Contact
   contacts: Contact[]
   accounts: Account[]
+  /** The account this contact is linked to. */
   account: Account | undefined
+  /** An account the company name matches, when the contact isn't linked to one. */
+  suggested?: Account | undefined
 }) {
   const toast = useToast()
   const navigate = useNavigate()
@@ -24,6 +28,7 @@ export function ContactDetail({ contact: c, contacts, accounts, account }: {
   const [editing, setEditing] = useState(false)
   const [merging, setMerging] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
+  const [picking, setPicking] = useState(false)
   const summary = useContactSummary(c.id).data
   const { update, remove } = useContactMutations()
 
@@ -41,6 +46,17 @@ export function ContactDetail({ contact: c, contacts, accounts, account }: {
       onSuccess: () => toast(value ? 'Follow-up set for ' + parse(value).toLocaleDateString() : 'Follow-up cleared'),
       onError: (e) => toast("Couldn't save. " + e.message),
     })
+
+  const canLink = can('contacts', 'update')
+
+  // Link to an account; fill in the company if it was blank.
+  const linkAccount = (accountId: string | null) => {
+    const to = accounts.find((x) => x.id === accountId)
+    update.mutate({ id: c.id, accountId, ...(to && !c.company.trim() && !isCompany(c) ? { company: to.name } : {}) }, {
+      onSuccess: () => { setPicking(false); toast(to ? `Added to ${to.name}` : `Removed from ${account?.name ?? 'the account'}`) },
+      onError: (e) => toast("Couldn't save. " + e.message),
+    })
+  }
 
   const doDelete = () =>
     remove.mutate(c.id, {
@@ -69,11 +85,31 @@ export function ContactDetail({ contact: c, contacts, accounts, account }: {
                 {account.types.includes('Client') ? 'Client' : 'Account'}: {account.name} ›
               </button>
             )}
+            {canLink && !picking && (account ? (
+              <>
+                <button className="btn quiet sm" onClick={() => setPicking(true)}>Change account</button>
+                <button className="btn quiet sm" onClick={() => linkAccount(null)} disabled={update.isPending}>Remove from account</button>
+              </>
+            ) : (
+              <>
+                {suggested && (
+                  <button className="btn sm" onClick={() => linkAccount(suggested.id)} disabled={update.isPending}
+                    title={`The company name matches ${suggested.name}`}>Add to {suggested.name}</button>
+                )}
+                <button className="btn sm" onClick={() => setPicking(true)}>{suggested ? 'Other account…' : 'Add to account'}</button>
+              </>
+            ))}
             {c.relationship && <span className="chip">{c.relationship}</span>}
             {c.referralPartner && <span className="chip">Referral Partner</span>}
             {c.tags.map((t) => <span className="chip" key={t}>{t}</span>)}
             {c.source && <span className="chip">From {c.source}</span>}
           </div>
+          {picking && (
+            <LinkPicker
+              options={accounts.filter((x) => x.id !== account?.id).map((x) => ({ id: x.id, label: x.name, hint: x.types.join(', ') || undefined }))}
+              placeholder="Find an account" action={account ? 'Move' : 'Add'} busy={update.isPending}
+              onPick={linkAccount} onCancel={() => setPicking(false)} />
+          )}
         </div>
         {can('contacts', 'update') && can('contacts', 'delete') && (
           <button className="btn sm" onClick={() => setMerging(true)}>Merge</button>

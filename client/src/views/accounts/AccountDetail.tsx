@@ -1,12 +1,15 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router'
-import type { Account } from '../../api/types.ts'
+import { useCan } from '../../api/auth.ts'
+import type { Account, Contact } from '../../api/types.ts'
 import { ActivityLog } from '../../components/ActivityLog.tsx'
 import { Field } from '../../components/Field.tsx'
 import { FollowUp } from '../../components/FollowUp.tsx'
+import { LinkPicker } from '../../components/LinkPicker.tsx'
 import { useToast } from '../../components/toast-context.ts'
 import { fh2, fm, fmi, initials, parse, shortDate } from '../../lib/format.ts'
 import { stageClass } from '../../lib/stages.ts'
+import { useContactMutations, useContacts } from '../contacts/data.ts'
 import { AccountForm } from './AccountForm.tsx'
 import { useVendorDetails } from './vendorData.ts'
 import { VendorSection } from './VendorSection.tsx'
@@ -17,6 +20,11 @@ export function AccountDetail({ account: a, accounts }: { account: Account; acco
   const navigate = useNavigate()
   const [editing, setEditing] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
+  const [adding, setAdding] = useState(false)
+  const can = useCan()
+  const canLink = can('contacts', 'update')
+  const allContacts = useContacts().data
+  const { update: updateContact } = useContactMutations()
   const summary = useAccountSummary(a.id).data
   const people = useAccountContacts(a.id).data ?? []
   const opps = useAccountOpportunities(a.id).data ?? []
@@ -38,8 +46,27 @@ export function AccountDetail({ account: a, accounts }: { account: Account; acco
       onError: (e) => { setConfirmDelete(false); toast("Couldn't delete the account. " + e.message) },
     })
 
+  const accountName = (id: string | null) => (id ? accounts.find((x) => x.id === id)?.name : undefined)
+
+  // Link a contact here; fill in their company if it was blank.
+  const addPerson = (id: string) => {
+    const c = allContacts?.find((x) => x.id === id)
+    if (!c) return
+    const from = accountName(c.accountId)
+    updateContact.mutate({ id, accountId: a.id, ...(c.company.trim() ? {} : { company: a.name }) }, {
+      onSuccess: () => { setAdding(false); toast(`${personName(c)} added to ${a.name}` + (from ? ` (moved from ${from})` : '')) },
+      onError: (e) => toast("Couldn't add them. " + e.message),
+    })
+  }
+
+  const removePerson = (c: Contact) =>
+    updateContact.mutate({ id: c.id, accountId: null }, {
+      onSuccess: () => toast(`${personName(c)} removed from ${a.name}`),
+      onError: (e) => toast("Couldn't remove them. " + e.message),
+    })
+
   const sortedPeople = [...people].sort((x, y) => (x.name || x.lastName).localeCompare(y.name || y.lastName))
-  const personName = (p: (typeof people)[number]) => p.name || [p.firstName, p.lastName].filter(Boolean).join(' ') || '(no name)'
+  const personName = (p: Contact) => p.name || [p.firstName, p.lastName].filter(Boolean).join(' ') || '(no name)'
 
   return (
     <>
@@ -122,9 +149,25 @@ export function AccountDetail({ account: a, accounts }: { account: Account; acco
                 <li key={p.id}>
                   <button className="btn quiet sm" onClick={() => navigate('/contacts/' + p.id)}>{personName(p)}</button>
                   <span className="note">{[p.title, p.company !== a.name ? p.company : ''].filter(Boolean).join(' · ')}</span>
+                  {canLink && (
+                    <button className="btn quiet sm" style={{ marginLeft: 'auto' }} disabled={updateContact.isPending}
+                      title={`Unlink ${personName(p)} from ${a.name}`} onClick={() => removePerson(p)}>Remove</button>
+                  )}
                 </li>
               )) : <li className="note">No contacts are linked to this account yet.</li>}
             </ul>
+            {canLink && (adding ? (
+              <LinkPicker
+                options={(allContacts ?? []).filter((c) => c.accountId !== a.id).map((c) => ({
+                  id: c.id,
+                  label: personName(c),
+                  hint: [c.title, c.company, c.emails[0]].filter(Boolean).join(' · ') || undefined,
+                }))}
+                placeholder="Find a contact" action="Add" busy={updateContact.isPending}
+                onPick={addPerson} onCancel={() => setAdding(false)} />
+            ) : (
+              <button className="btn sm" onClick={() => setAdding(true)}>Add person</button>
+            ))}
           </div>
 
           <div>
