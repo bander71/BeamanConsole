@@ -39,6 +39,11 @@ export interface ResourceDef {
    * records only see and change rows where it's their linked resource.
    */
   owner?: { area: string; field: string };
+  /**
+   * Extra checks that need the database, run before a create (`id` null) or an
+   * update. Throw an HttpError to refuse the change.
+   */
+  check?: (body: Record<string, unknown>, id: string | null) => Promise<void>;
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -155,6 +160,7 @@ export function crudRouter(def: ResourceDef): Router {
   router.post('/', async (req, res) => {
     const body = createSchema.parse(req.body ?? {});
     checkOwner(scopeOf(req), body, true);
+    await def.check?.(body, null);
     const { cols, values } = columnsFor(body);
     const [row] = await query(
       cols.length
@@ -170,6 +176,7 @@ export function crudRouter(def: ResourceDef): Router {
     const body = updateSchema.parse(req.body ?? {});
     const scope = scopeOf(req);
     checkOwner(scope, body, false);
+    await def.check?.(body, id);
     const { cols, values } = columnsFor(body);
     const [row] = await query(
       `UPDATE ${table} SET ${cols.map((c, i) => `${c} = $${i + 2}`).join(', ')} WHERE id = $1

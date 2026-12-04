@@ -3,6 +3,8 @@
 
 import { z } from 'zod';
 import type { ResourceDef } from './crud.ts';
+import { query } from './db.ts';
+import { HttpError } from './errors.ts';
 
 // ---- shared field types ----------------------------------------------------
 
@@ -212,6 +214,20 @@ const tasks: ResourceDef = {
   filters: { projectId: 'uuid', resourceId: 'uuid', active: 'bool', taskNumber: 'int' },
   search: ['name'],
   orderBy: 'task_number',
+  // A project past its end date takes no new tasks. Tasks already on it stay
+  // editable as long as they keep that project.
+  check: async (body, id) => {
+    if (typeof body.projectId !== 'string') return;
+    const [project] = await query(
+      `SELECT p.code, p.end_date, p.end_date < CURRENT_DATE AS ended,
+              EXISTS (SELECT 1 FROM tasks t WHERE t.id = $2 AND t.project_id = p.id) AS unchanged
+       FROM projects p WHERE p.id = $1`,
+      [body.projectId, id],
+    );
+    if (project?.ended && !project.unchanged) {
+      throw new HttpError(400, `Project ${project.code} ended on ${project.endDate}. Pick a current project.`);
+    }
+  },
 };
 
 const vehicles: ResourceDef = {

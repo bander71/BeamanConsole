@@ -13,6 +13,8 @@ const TYPES = [{ value: 'T&M', label: 'T&M' }, { value: 'Flat Fee', label: 'Flat
 const chip = (label: string, bill = false) => <span className={'chip' + (bill ? ' bill' : '')}>{label}</span>
 const activeChip = (active: boolean) => (active ? chip('Active', true) : chip('Inactive'))
 const nullIfBlank = (s: string) => s || null
+/** A project has ended once its end date has passed. One without an end date never ends. */
+const hasEnded = (p: Project, on = today()) => !!p.endDate && p.endDate < on
 
 /** All tasks, for every resource (the Timesheet only loads one person's). */
 const useAllTasks = () => useQuery({ queryKey: ['tasks', 'all'], queryFn: () => getAll<Task>('/tasks') })
@@ -33,6 +35,10 @@ export function SetupView() {
   const accountById = new Map(accounts.map((a) => [a.id, a]))
   const resourceById = new Map(resources.map((r) => [r.id, r]))
   const byName = <X extends { name: string }>(a: X, b: X) => a.name.localeCompare(b.name)
+  const projectOption = (p: Project) => ({ value: p.id, label: `${p.name} (${p.code})` })
+  const sortedProjects = [...projects].sort(byName)
+  // New tasks can't go on an ended project; a task already on one keeps it.
+  const openProjects = sortedProjects.filter((p) => !hasEnded(p))
 
   const rateRows = useMemo(() => {
     const m = new Map<string, RateRow>()
@@ -61,7 +67,8 @@ export function SetupView() {
     },
     {
       key: 'projectId', label: 'Project', edit: 'select',
-      options: [...projects].sort(byName).map((p) => ({ value: p.id, label: `${p.name} (${p.code})` })),
+      options: sortedProjects.map(projectOption),
+      editOptions: (t) => sortedProjects.filter((p) => !hasEnded(p) || p.id === t?.projectId).map(projectOption),
       view: (t) => { const p = projectById.get(t.projectId); return <>{p?.name}<span className="sub">{p?.code}</span></> },
       value: (t) => t.projectId,
     },
@@ -81,6 +88,8 @@ export function SetupView() {
     const name = text(d, 'name')
     if (!name) throw new Error('Give the task a name.')
     if (!d.projectId) throw new Error('Pick a project. Add one below first if needed.')
+    const project = projectById.get(String(d.projectId))
+    if (project && hasEnded(project) && project.id !== t?.projectId) throw new Error(`${project.name} ended on ${shortDate(project.endDate)}. Pick a current project.`)
     if (!d.resourceId) throw new Error('Pick a resource. Add one below first if needed.')
     const body = {
       name, projectId: d.projectId, resourceId: d.resourceId, type: d.type, active: !!d.active,
@@ -103,7 +112,10 @@ export function SetupView() {
     },
     { key: 'type', label: 'Type', edit: 'select', options: TYPES, view: (p) => chip(p.type), value: (p) => p.type },
     { key: 'startDate', label: 'Start date', edit: 'date', view: (p) => <span className="num">{shortDate(p.startDate)}</span>, value: (p) => p.startDate ?? '' },
-    { key: 'endDate', label: 'End date', edit: 'date', view: (p) => <span className="num">{shortDate(p.endDate)}</span>, value: (p) => p.endDate ?? '' },
+    {
+      key: 'endDate', label: 'End date', edit: 'date', value: (p) => p.endDate ?? '',
+      view: (p) => <><span className="num">{shortDate(p.endDate)}</span>{hasEnded(p) && <> {chip('Ended')}</>}</>,
+    },
   ]
 
   async function saveProject(d: Draft, p: Project | null) {
@@ -199,17 +211,18 @@ export function SetupView() {
         <h1>Setup</h1>
       </div>
 
-      <EditableTable title="Tasks" addLabel="Add task" minWidth={1040}
+      <EditableTable title="Tasks" addLabel="Add task" minWidth={1040} columnFilters
         description="A task is the line a resource logs time to. Its bill rate and 1099 rate drive billing value and cost. Bill rate 0 marks the task as internal. The client comes from the project's account."
         columns={taskColumns} rows={[...tasks].sort((a, b) => a.taskNumber - b.taskNumber)} rowId={(t) => t.id}
         newRow={() => ({
-          taskNumber: String(nextTaskNumber), name: '', projectId: [...projects].sort(byName)[0]?.id ?? '', billRate: '0', costRate: '0',
+          taskNumber: String(nextTaskNumber), name: '', projectId: openProjects[0]?.id ?? '', billRate: '0', costRate: '0',
           budgetHours: '0', type: 'T&M', resourceId: [...resources].sort(byName)[0]?.id ?? '', active: true,
         })}
         onSave={saveTask} />
 
-      <EditableTable title="Projects" addLabel="Add project" description="Projects group tasks for budget tracking. The account is the client that tasks on the project bill to."
-        columns={projectColumns} rows={[...projects].sort(byName)} rowId={(p) => p.id}
+      <EditableTable title="Projects" addLabel="Add project" columnFilters isActive={(p) => !hasEnded(p)} defaultActiveFilter="active"
+        description="Projects group tasks for budget tracking. The account is the client that tasks on the project bill to. A project is inactive once its end date has passed, and takes no new tasks."
+        columns={projectColumns} rows={sortedProjects} rowId={(p) => p.id}
         newRow={() => ({ code: '', name: '', accountId: '', type: 'T&M', startDate: today(), endDate: '' })}
         onSave={saveProject} />
 
