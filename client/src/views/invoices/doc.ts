@@ -63,7 +63,7 @@ export function toDoc(i: Invoice): DocState {
   }
 }
 
-/** Where the banner picture is served from; the downloaded file swaps in an embedded copy. */
+/** Where the banner picture is served from; the downloaded PDF reads it from here too. */
 export const BANNER_URL = banner
 
 /** The template's banner (logo and tagline on navy), used unless the logo or tagline in settings has been changed. */

@@ -9,10 +9,10 @@ export const timeDetail = (i: Invoice) =>
     .flatMap((l) => l.entries.map((e) => ({ ...e, line: l.description, rate: l.rate })))
     .sort((a, b) => a.workDate.localeCompare(b.workDate))
 
-/** Builds the invoice file in a separate chunk, loaded only when someone downloads one. */
+/** Builds the invoice PDF in a separate chunk, loaded only when someone downloads one. */
 export async function downloadInvoice(i: Invoice, settings: InvoiceSettings, doc?: DocState) {
   const m = await import('./invoiceFile.tsx')
-  m.downloadInvoice(i, settings, doc)
+  await m.downloadInvoice(i, settings, doc)
 }
 
 /** The day-lines behind an invoice, as in the prototype's "Time detail (CSV)". */

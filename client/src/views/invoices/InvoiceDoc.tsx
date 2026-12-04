@@ -39,6 +39,7 @@ function DocBody({ inv, settings }: { inv: Invoice; settings: InvoiceSettings })
   const [taxText, setTaxText] = useState(() => pctText(inv.taxRate))
   const [confirm, setConfirm] = useState<'delete' | 'void' | null>(null)
   const [paying, setPaying] = useState(false)
+  const [saving, setSaving] = useState(false)
 
   const ed = inv.status === 'draft'
   const st = inv.displayStatus
@@ -149,12 +150,20 @@ function DocBody({ inv, settings }: { inv: Invoice; settings: InvoiceSettings })
         <span className="spacer" />
         <button
           className="btn"
-          onClick={() => {
-            downloadInvoice(inv, settings, doc)
-            toast('Invoice saved. Open it in a browser to print or save as PDF.')
+          disabled={saving}
+          onClick={async () => {
+            setSaving(true)
+            try {
+              await downloadInvoice(inv, settings, doc)
+              toast('Invoice PDF saved')
+            } catch (e) {
+              toast(`Couldn't make the PDF: ${(e as Error).message}`)
+            } finally {
+              setSaving(false)
+            }
           }}
         >
-          Download invoice
+          {saving ? 'Making PDF…' : 'Download invoice'}
         </button>
         {ent.length > 0 && (
           <button className="btn" onClick={() => downloadTimeDetail(inv)}>

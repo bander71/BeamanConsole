@@ -1,4 +1,4 @@
-/* Invoice paper, matching Beaman-Invoice-Template.docx (US Letter, Arial). Also embedded in downloaded invoices.
+/* Invoice paper, matching Beaman-Invoice-Template.docx (US Letter, Arial). The downloaded PDF (invoiceFile.tsx) copies its look.
    Sizes are the template's point sizes at 96 px per inch, so the page is 816 px wide (8.5 in). */
 .ivdoc {
   --iv-navy: #111a2a;
@@ -71,15 +71,12 @@ table.iv-t { width: 100%; border-collapse: collapse; font-size: 13.33px; line-he
 .iv-x { background: none; border: 0; color: var(--iv-mut); cursor: pointer; font: inherit; padding: 2px 6px }
 .iv-tax { font-size: 11px; color: var(--iv-mut); display: inline-flex; gap: 4px; align-items: center; margin-left: 8px; white-space: nowrap }
 
-/* Time detail page in the downloaded file */
-.iv-detail { padding: 36px 72px }
-
 @media (max-width: 700px) {
   .iv-top { padding: 24px; gap: 16px; flex-wrap: wrap }
   .iv-logo { font-size: 30px }
   .iv-tag { font-size: 12px; letter-spacing: .22em }
   .iv-sep { height: 28px }
-  .iv-body, .iv-detail { padding: 24px 20px }
+  .iv-body { padding: 24px 20px }
   .iv-title { font-size: 34px }
   .iv-parties { grid-template-columns: 1fr }
   .ivdoc { min-height: 0 }
