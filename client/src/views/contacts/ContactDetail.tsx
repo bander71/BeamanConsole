@@ -81,7 +81,7 @@ export function ContactDetail({ contact: c, contacts, accounts, account, suggest
           <div className="note">{[c.title, c.company].filter(Boolean).join(' at ') || (isCompany(c) ? 'Company' : '')}</div>
           <div className="row" style={{ gap: 6, marginTop: 6 }}>
             {account && (
-              <button className="btn sm" onClick={() => navigate('/accounts/' + account.id)}>
+              <button className="btn" style={{ fontSize: 15, fontWeight: 600 }} onClick={() => navigate('/accounts/' + account.id)}>
                 {account.types.includes('Client') ? 'Client' : 'Account'}: {account.name} ›
               </button>
             )}
@@ -101,8 +101,6 @@ export function ContactDetail({ contact: c, contacts, accounts, account, suggest
             ))}
             {c.relationship && <span className="chip">{c.relationship}</span>}
             {c.referralPartner && <span className="chip">Referral Partner</span>}
-            {c.tags.map((t) => <span className="chip" key={t}>{t}</span>)}
-            {c.source && <span className="chip">From {c.source}</span>}
           </div>
           {picking && (
             <LinkPicker
@@ -111,9 +109,6 @@ export function ContactDetail({ contact: c, contacts, accounts, account, suggest
               onPick={linkAccount} onCancel={() => setPicking(false)} />
           )}
         </div>
-        {can('contacts', 'update') && can('contacts', 'delete') && (
-          <button className="btn sm" onClick={() => setMerging(true)}>Merge</button>
-        )}
         <button className="btn sm" onClick={() => setEditing(true)}>Edit</button>
       </div>
 
@@ -128,8 +123,6 @@ export function ContactDetail({ contact: c, contacts, accounts, account, suggest
       )}
 
       <div className="cbody">
-        <FollowUp value={c.followUp} onChange={setFollowUp} />
-
         <div className="cgrid">
           <div>
             {c.emails.map((e, i) => <Field key={e + i} label={i ? `Email ${i + 1}` : 'Email'} value={e} copy />)}
@@ -187,7 +180,18 @@ export function ContactDetail({ contact: c, contacts, accounts, account, suggest
             )}
           </div>
         </div>
-        <div style={{ paddingTop: 8 }}><button className="btn quiet sm danger" onClick={() => setConfirmDelete(true)}>Delete contact</button></div>
+        <FollowUp value={c.followUp} onChange={setFollowUp} />
+
+        <div className="row" style={{ gap: 6, paddingTop: 8 }}>
+          {c.tags.length > 0 && <span className="note">Tags</span>}
+          {c.tags.map((t) => <span className="chip" key={t}>{t}</span>)}
+          {c.source && <span className="chip">From {c.source}</span>}
+          <span className="spacer" />
+          {can('contacts', 'update') && can('contacts', 'delete') && (
+            <button className="btn sm" onClick={() => setMerging(true)}>Merge</button>
+          )}
+          <button className="btn quiet sm danger" onClick={() => setConfirmDelete(true)}>Delete contact</button>
+        </div>
       </div>
     </>
   )
