@@ -71,45 +71,26 @@ export function ContactDetail({ contact: c, contacts, accounts, account, suggest
 
   return (
     <>
-      <div className="panel-h">
+      <div className="panel-h chead">
         <span className={'cav lg' + (isCompany(c) ? ' co' : '')} aria-hidden="true">{contactInitials(c)}</span>
         <div style={{ minWidth: 0, flex: 1 }}>
-          <h2 style={{ fontSize: 18 }}>
-            {c.name}
-            {c.nickname && <> <span className="note">“{c.nickname}”</span></>}
-          </h2>
-          <div className="note">{[c.title, c.company].filter(Boolean).join(' at ') || (isCompany(c) ? 'Company' : '')}</div>
-          <div className="row" style={{ gap: 6, marginTop: 6 }}>
+          <div className="row" style={{ gap: 8 }}>
+            <h2>
+              {c.name}
+              {c.nickname && <> <span className="note">“{c.nickname}”</span></>}
+            </h2>
             {account && (
-              <button className="btn" style={{ fontSize: 15, fontWeight: 600 }} onClick={() => navigate('/accounts/' + account.id)}>
-                {account.types.includes('Client') ? 'Client' : 'Account'}: {account.name} ›
+              <button className="btn" onClick={() => navigate('/accounts/' + account.id)}
+                title={(account.types.includes('Client') ? 'Client' : 'Account') + ' · open the account'}>
+                {account.name}
               </button>
             )}
-            {canLink && !picking && (account ? (
-              <>
-                <button className="btn quiet sm" onClick={() => setPicking(true)}>Change account</button>
-                <button className="btn quiet sm" onClick={() => linkAccount(null)} disabled={update.isPending}>Remove from account</button>
-              </>
-            ) : (
-              <>
-                {suggested && (
-                  <button className="btn sm" onClick={() => linkAccount(suggested.id)} disabled={update.isPending}
-                    title={`The company name matches ${suggested.name}`}>Add to {suggested.name}</button>
-                )}
-                <button className="btn sm" onClick={() => setPicking(true)}>{suggested ? 'Other account…' : 'Add to account'}</button>
-              </>
-            ))}
             {c.relationship && <span className="chip">{c.relationship}</span>}
             {c.referralPartner && <span className="chip">Referral Partner</span>}
           </div>
-          {picking && (
-            <LinkPicker
-              options={accounts.filter((x) => x.id !== account?.id).map((x) => ({ id: x.id, label: x.name, hint: x.types.join(', ') || undefined }))}
-              placeholder="Find an account" action={account ? 'Move' : 'Add'} busy={update.isPending}
-              onPick={linkAccount} onCancel={() => setPicking(false)} />
-          )}
+          <div className="note">{c.title || (isCompany(c) ? 'Company' : '')}</div>
         </div>
-        <button className="btn sm" onClick={() => setEditing(true)}>Edit</button>
+        <button className="btn" onClick={() => setEditing(true)}>Edit</button>
       </div>
 
       {confirmDelete && (
@@ -136,20 +117,9 @@ export function ContactDetail({ contact: c, contacts, accounts, account, suggest
             <Field label="Added" value={c.dateAdded ? shortDate(c.dateAdded) : ''} />
             <Field label="Last contacted" value={summary?.lastActivity ? shortDate(summary.lastActivity) : ''} />
             {!c.emails.length && !phones.length && <p className="note">No email or phone on file.</p>}
-            {c.notes && <div className="kv"><span className="k">Notes</span><span className="v notes">{c.notes}</span></div>}
-            {people.length > 0 && (
-              <div className="kv">
-                <span className="k">People here</span>
-                <span className="v">
-                  {people.map((p) => <button key={p.id} className="btn quiet sm" onClick={() => navigate('/contacts/' + p.id)}>{p.name}</button>)}
-                </span>
-              </div>
-            )}
           </div>
 
           <div>
-            <ActivityLog parent={{ contactId: c.id }} placeholder="Add a note or what you talked about" />
-
             <h3 className="h3">Opportunities ({opps.length})</h3>
             <ul className="tl">
               {opps.length ? opps.map((o) => (
@@ -180,18 +150,53 @@ export function ContactDetail({ contact: c, contacts, accounts, account, suggest
             )}
           </div>
         </div>
+        <div className="logwide">
+          <ActivityLog parent={{ contactId: c.id }} placeholder="Add a note or what you talked about" />
+        </div>
+        {c.notes && <div className="kv"><span className="k">Notes</span><span className="v notes">{c.notes}</span></div>}
+        {people.length > 0 && (
+          <div className="kv">
+            <span className="k">People here</span>
+            <span className="v">
+              {people.map((p) => <button key={p.id} className="btn quiet sm" onClick={() => navigate('/contacts/' + p.id)}>{p.name}</button>)}
+            </span>
+          </div>
+        )}
+
         <FollowUp value={c.followUp} onChange={setFollowUp} />
 
-        <div className="row" style={{ gap: 6, paddingTop: 8 }}>
+        {(c.tags.length > 0 || c.source) && <div className="row" style={{ gap: 6, paddingTop: 8 }}>
           {c.tags.length > 0 && <span className="note">Tags</span>}
           {c.tags.map((t) => <span className="chip" key={t}>{t}</span>)}
           {c.source && <span className="chip">From {c.source}</span>}
+        </div>}
+        <div className="row" style={{ gap: 6 }}>
+          {canLink && !picking && (account ? (
+            <>
+              <button className="btn quiet sm" onClick={() => setPicking(true)}>Change account</button>
+              <button className="btn quiet sm" onClick={() => linkAccount(null)} disabled={update.isPending}>Remove from account</button>
+            </>
+          ) : (
+            <>
+              {suggested && (
+                <button className="btn sm" onClick={() => linkAccount(suggested.id)} disabled={update.isPending}
+                  title={`The company name matches ${suggested.name}`}>Add to {suggested.name}</button>
+              )}
+              <button className="btn sm" onClick={() => setPicking(true)}>{suggested ? 'Other account…' : 'Add to account'}</button>
+            </>
+          ))}
           <span className="spacer" />
           {can('contacts', 'update') && can('contacts', 'delete') && (
             <button className="btn sm" onClick={() => setMerging(true)}>Merge</button>
           )}
           <button className="btn quiet sm danger" onClick={() => setConfirmDelete(true)}>Delete contact</button>
         </div>
+        {picking && (
+          <LinkPicker
+            options={accounts.filter((x) => x.id !== account?.id).map((x) => ({ id: x.id, label: x.name, hint: x.types.join(', ') || undefined }))}
+            placeholder="Find an account" action={account ? 'Move' : 'Add'} busy={update.isPending}
+            onPick={linkAccount} onCancel={() => setPicking(false)} />
+        )}
       </div>
     </>
   )
