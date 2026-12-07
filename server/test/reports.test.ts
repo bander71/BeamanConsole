@@ -127,8 +127,13 @@ describe('time', () => {
 });
 
 describe('profit and loss', () => {
+  test('accrual is the default basis', async () => {
+    assert.equal((await api('GET', `/reports/pnl?${NOV}`)).body.data.basis, 'accrual');
+    assert.equal((await api('GET', '/reports/pnl/monthly?year=2026')).body.data.basis, 'accrual');
+  });
+
   test('cash basis: payments received and ledger entries', async () => {
-    const { data } = (await api('GET', `/reports/pnl?${NOV}`)).body;
+    const { data } = (await api('GET', `/reports/pnl?${NOV}&basis=cash`)).body;
     assert.equal(data.basis, 'cash');
     assert.deepEqual(data.income, [{ category: 'Consulting revenue · Acme', amount: 1000 }, { category: 'Interest', amount: 12.5 }]);
     assert.deepEqual(data.expenses, [{ category: 'Contractors (1099)', amount: 500 }, { category: 'Software & subscriptions', amount: 300 }]);

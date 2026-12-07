@@ -303,7 +303,7 @@ These are read-only, and the math matches the prototype's screens. Periods are `
 | `GET /reports/contacts/:id` | The same for one contact, plus their trips (newest first) and opportunities. Trips match like the prototype: linked to the contact, or for a person, the trip's contact text contains their full name; for a company, the trip's purpose or contact text contains the company name |
 | `GET /reports/mileage?from=&to=` | Trips, miles and deduction value (miles × IRS rate on the trip date) by month, client, vehicle and kind |
 
-Profit and loss bases (`basis=cash` is the default):
+Profit and loss bases (`basis=accrual` is the default):
 
 - **Cash:**
   - Income is invoice payments received, by client, plus manual ledger income.

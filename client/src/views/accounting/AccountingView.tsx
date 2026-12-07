@@ -44,7 +44,7 @@ export function AccountingView() {
   const navigate = useNavigate()
   const [range, setRange] = useState<Range>('ytd')
   const [custom, setCustom] = useState({ from: '', to: '' })
-  const [basis, setBasis] = useState<Basis>('cash')
+  const [basis, setBasis] = useState<Basis>('accrual')
   const [tx, setTx] = useState<TxOpen | null>(null)
   const txRef = useRef<HTMLElement>(null)
 
@@ -149,8 +149,8 @@ export function AccountingView() {
         <label className="lbl">
           Basis
           <select value={basis} onChange={(e) => setBasis(e.target.value as Basis)}>
-            <option value="cash">Cash (when money moves)</option>
             <option value="accrual">Accrual (when invoiced or worked)</option>
+            <option value="cash">Cash (when money moves)</option>
           </select>
         </label>
       </div>

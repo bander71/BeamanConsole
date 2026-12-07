@@ -178,7 +178,7 @@ reportRoutes.get('/reports/time/entries', async (req, res) => {
 });
 
 // ---- profit and loss ----------------------------------------------------------------------
-// GET /reports/pnl?from=&to=&basis=cash|accrual
+// GET /reports/pnl?from=&to=&basis=accrual|cash (accrual is the default)
 //
 // Cash:    income = invoice payments received (by client) + manual ledger income;
 //          expenses = ledger expenses.
@@ -187,7 +187,7 @@ reportRoutes.get('/reports/time/entries', async (req, res) => {
 //          hours x cost rate instead of payments.
 // The mileage deduction is reported alongside; it isn't a cash expense.
 
-const basis = z.enum(['cash', 'accrual']).default('cash');
+const basis = z.enum(['cash', 'accrual']).default('accrual');
 type Basis = z.infer<typeof basis>;
 
 const revenueLabel = (account: string | null) => `Consulting revenue · ${account || 'Other'}`;
